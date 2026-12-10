@@ -79,4 +79,6 @@ def test_stored_results_are_true(model: wf.ModelFile, x_all: nw.FloatArray) -> N
     assert acc["all"] == nw.accuracy(model.network, x_all, labels)
     nodes = model.info["max_abs_node"]
     assert isinstance(nodes, dict)
-    assert nodes["per_node"] == nw.max_abs_nodes(nw.forward(model.network, x_all))
+    # Matrix products differ in the last bit between BLAS builds (macOS vs Linux CI).
+    recomputed = nw.max_abs_nodes(nw.forward(model.network, x_all))
+    assert nodes["per_node"] == pytest.approx(recomputed, rel=0, abs=1e-12)
