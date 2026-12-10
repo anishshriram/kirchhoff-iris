@@ -173,7 +173,8 @@ def to_numpy(params: Params, masks: Params) -> tuple[nw.Network, wf.Masks]:
     """Convert trained tensors to the numpy Network and boolean masks."""
 
     def arr(k: str) -> nw.FloatArray:
-        return np.asarray(params[k].detach().numpy(), dtype=np.float64).copy()
+        # Adding +0.0 turns the -0.0 left by masking into 0.0, so no pruned value carries a sign.
+        return np.asarray(params[k].detach().numpy(), dtype=np.float64) + 0.0
 
     def msk(k: str) -> wf.BoolArray:
         return np.asarray(masks[k].numpy() > 0.5, dtype=np.bool_)

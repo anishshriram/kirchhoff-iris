@@ -1,5 +1,6 @@
 """Q4 training mechanics: penalty, clipping, pruning, masks, repeatability."""
 
+import numpy as np
 import torch
 
 from kiris import train as tr
@@ -79,6 +80,7 @@ def test_training_is_repeatable_and_respects_limits() -> None:
         kept = wa[getattr(a.masks, name)]
         pruned = wa[~getattr(a.masks, name)]
         assert (pruned == 0.0).all()
+        assert not np.signbit(pruned).any()
         limit, floor = (2.0, 0.02) if name.startswith("w") else (5.0, 0.05)
         assert (abs(kept) <= limit).all()
         assert (abs(kept) >= floor).all()
