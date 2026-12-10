@@ -36,6 +36,11 @@ strict = true
 python_version = "3.11"
 files = ["kiris"]
 
+# scikit-learn ships no type information; its results are converted to typed numpy arrays at once.
+[[tool.mypy.overrides]]
+module = ["sklearn.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Import kiris from the repo even if the editable-install .pth is skipped (hidden by iCloud).
