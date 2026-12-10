@@ -5,7 +5,7 @@ PYTHON ?= /opt/homebrew/bin/python3.14
 VENV := .venv
 BIN := $(VENV)/bin
 
-.PHONY: setup lint format test train smoke sim firmware upload test-hw results venv-check
+.PHONY: setup lint format test train smoke sim firmware upload test-hw results backup venv-check
 
 setup:
 	@test -x $(BIN)/python || $(PYTHON) -m venv $(VENV)
@@ -50,3 +50,14 @@ test-hw:
 
 results:
 	@echo "results: not implemented yet"
+
+# Local-only files (DR-1, DR-3) are not in git, so copy them to iCloud Drive.
+# Set KIRIS_BACKUP_DIR in .env to use another folder. Files deleted locally stay in the backup.
+-include .env
+BACKUP_DIR := $(or $(KIRIS_BACKUP_DIR),$(HOME)/Library/Mobile Documents/com~apple~CloudDocs/kirchhoff-iris-backup)
+BACKUP_FILES := $(wildcard docs AGENTS.md CLAUDE.md .claude .githooks .env hardware/bom.md hardware/ltspice/models)
+
+backup:
+	@mkdir -p "$(BACKUP_DIR)"
+	rsync -aR $(BACKUP_FILES) "$(BACKUP_DIR)/"
+	@echo "backup: local-only files copied to $(BACKUP_DIR)"

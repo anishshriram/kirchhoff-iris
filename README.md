@@ -29,6 +29,7 @@ make lint      # format check, lint, strict type check
 make test      # unit tests, no hardware required
 make train     # constrained training; writes data/model/weights.json
 make smoke     # whole pipeline against a simulated instrument
+make backup    # copy the local-only files (notes, agent config) to iCloud Drive
 ```
 
 ## Results
