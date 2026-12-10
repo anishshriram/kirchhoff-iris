@@ -5,7 +5,7 @@ PYTHON ?= /opt/homebrew/bin/python3.14
 VENV := .venv
 BIN := $(VENV)/bin
 
-.PHONY: setup lint format test smoke sim firmware upload test-hw results venv-check
+.PHONY: setup lint format test train smoke sim firmware upload test-hw results venv-check
 
 setup:
 	@test -x $(BIN)/python || $(PYTHON) -m venv $(VENV)
@@ -27,6 +27,10 @@ format: venv-check
 
 test: venv-check
 	$(BIN)/pytest
+
+# Constrained training (S1): writes data/model/weights.json. python -m works even if iCloud hides the .pth.
+train: venv-check
+	$(BIN)/python -m kiris.train
 
 smoke:
 	@echo "smoke: not implemented yet"
