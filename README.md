@@ -27,6 +27,7 @@ Needs Python 3.14 (Homebrew's `/opt/homebrew/bin/python3.14` by default; overrid
 make setup     # create .venv, install the package and activate the git hooks
 make lint      # format check, lint, strict type check
 make test      # unit tests, no hardware required
+make train     # constrained training; writes data/model/weights.json
 make smoke     # whole pipeline against a simulated instrument
 ```
 
