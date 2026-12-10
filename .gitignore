@@ -1,0 +1,36 @@
+# Documentation and agent configuration stay local (decision records DR-1, DR-3).
+# README.md is the only committed documentation.
+docs/
+*.md
+!README.md
+AGENTS.md
+CLAUDE.md
+.claude/
+.githooks/
+
+# Local settings
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# LTspice outputs (regenerated)
+hardware/ltspice/**/*.raw
+hardware/ltspice/**/*.log
+hardware/ltspice/**/*.op.raw
+
+# Arduino build output
+firmware/**/build/
+
+# OS
+.DS_Store
+Thumbs.db
