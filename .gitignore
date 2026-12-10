@@ -28,6 +28,9 @@ hardware/ltspice/**/*.raw
 hardware/ltspice/**/*.log
 hardware/ltspice/**/*.op.raw
 
+# Vendor SPICE models (Microchip license), kept local
+hardware/ltspice/models/
+
 # Arduino build output
 firmware/**/build/
 
