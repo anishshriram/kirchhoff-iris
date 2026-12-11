@@ -51,8 +51,9 @@ upload: venv-check
 test-hw: venv-check
 	$(BIN)/pytest --hardware -m hardware
 
-results:
-	@echo "results: not implemented yet"
+# Regenerate results/ from data/raw/ (Q15); E0 so far.
+results: venv-check
+	$(BIN)/python -m kiris.results
 
 # Local-only files (DR-1, DR-3) are not in git, so copy them to iCloud Drive.
 # Set KIRIS_BACKUP_DIR in .env to use another folder. Files deleted locally stay in the backup.
