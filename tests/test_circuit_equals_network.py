@@ -111,6 +111,7 @@ def test_negative_bias_goes_to_5v() -> None:
     np.testing.assert_allclose(nodes.z[:, 2], -0.4, rtol=0, atol=TOLERANCE)
     np.testing.assert_array_equal(nodes.h[:, 2], 0.0)  # rectifier off
     np.testing.assert_allclose(nodes.y[:, 0], -0.7, rtol=0, atol=TOLERANCE)
+    _check_case(*_single(b1=(2, -0.4), b2=(0, -0.7)), "L2.y1.bias", pos.FIVE_V, X)
 
 
 def test_rectifier_off_state_is_vos(model: wf.ModelFile) -> None:
