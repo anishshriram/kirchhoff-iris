@@ -1,0 +1,24 @@
+{
+  "run_id": "E1a_2026-12-11T15-54",
+  "experiment": "E1a",
+  "date": "2026-12-11T15:54:02-05:00",
+  "kiris_git": "3d1dc41a0e5b775abde3715a0a3c05c0a8704aae",
+  "firmware_git": "3d1dc41a0e5b775abde3715a0a3c05c0a8704aae",
+  "placement_version": null,
+  "calibration_version": null,
+  "boards_present": [
+    "IO",
+    "JIG"
+  ],
+  "power": "laptop battery",
+  "adc": {
+    "gain": "GAIN_ONE",
+    "sps": 128,
+    "n_avg": 20
+  },
+  "settle_ms": 5,
+  "notes": "rerun with board D unpowered (5V jumper out; D GND and readback wires still on ADS #2 A0/A1, #3 A3)",
+  "firmware_ver": "VER kirchhoff_iris 3d1dc41a0e5b775abde3715a0a3c05c0a8704aae i2c_hz=100000 gain=1 sps=128 settle_ms=5 failsafe_ms=3000 dac_mux=0,1,4,5,6",
+  "firmware_matches_repo": true,
+  "fake": false
+}

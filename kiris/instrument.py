@@ -13,6 +13,8 @@ time is logged and only updates the tracked DAC state. Every line sent and recei
 is kept in `log` with a local timestamp, for the run folder's `serial.log`.
 """
 
+import fcntl
+import termios
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -48,6 +50,10 @@ class SerialTransport:
     def __init__(self, port: str, baud: int = protocol.BAUD) -> None:
         # pyserial ships no type information (mypy override in pyproject.toml).
         self._port: Any = serial.Serial(port, baud, timeout=LINE_TIMEOUT_S)
+        # Exclusive use, as the Arduino Serial Monitor does: a second opener (an upload
+        # by avrdude) gets "Resource busy" instead of resetting the Uno mid-run. A
+        # mid-run upload garbled a command and stopped E1a_2026-12-11T15-52.
+        fcntl.ioctl(self._port.fileno(), termios.TIOCEXCL)
         self._partial = b""
 
     def write_line(self, line: str) -> None:
