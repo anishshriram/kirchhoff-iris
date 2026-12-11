@@ -10,7 +10,7 @@ from pathlib import Path
 
 from kiris import paths
 from kiris.experiments import e0, e1a_report
-from kiris.rawdata import load_jig_run, read_metadata
+from kiris.rawdata import IncompleteRunError, load_jig_run, read_metadata
 
 
 def run_folders(raw: Path = paths.RAW_DIR) -> list[Path]:
@@ -19,7 +19,7 @@ def run_folders(raw: Path = paths.RAW_DIR) -> list[Path]:
 
 
 def main(raw: Path = paths.RAW_DIR, out: Path = paths.RESULTS_DIR) -> int:
-    """Analyse every known run; exit 1 if any folder can't be read."""
+    """Analyse every known run; skip runs stopped early; exit 1 if any folder can't be read."""
     failures = 0
     for folder in run_folders(raw):
         try:
@@ -35,6 +35,8 @@ def main(raw: Path = paths.RAW_DIR, out: Path = paths.RESULTS_DIR) -> int:
             result = e0.analyse(run, gold, part)
             e0.write_results(run, result, out / "E0")
             print(e0.report(result))
+        except IncompleteRunError as err:
+            print(f"results: {folder.name}: skipped, {err} (notes record an early stop)")
         except (ValueError, OSError) as err:
             failures += 1
             print(f"results: {folder.name}: {err}", file=sys.stderr)

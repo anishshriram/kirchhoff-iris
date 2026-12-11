@@ -51,6 +51,14 @@ _FIELDS: dict[str, type | tuple[type, ...]] = {
 }
 
 
+STOP_MARK = "[stopped"  # capture and the experiment scripts note an early stop as "[stopped ...]"
+
+
+def stopped_early(meta: Mapping[str, object]) -> bool:
+    """Whether the run's notes record an early stop (fault or operator)."""
+    return STOP_MARK in str(meta.get("notes", ""))
+
+
 class MetadataError(ValueError):
     """metadata.json would break the AGENTS.md schema."""
 

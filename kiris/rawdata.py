@@ -25,6 +25,10 @@ class RawDataError(ValueError):
     """A run folder is incomplete or inconsistent."""
 
 
+class IncompleteRunError(RawDataError):
+    """A run that stopped early (its notes say so) lacks what an analysis needs."""
+
+
 @dataclass(frozen=True)
 class LogEntry:
     """One serial.log line: when, '>' (PC to Uno) or '<' (Uno to PC), and the text."""
@@ -129,9 +133,9 @@ def _match_log(
     ends = [r for _t, r in received if isinstance(r, protocol.End) and r.command == command]
     flat = [tuple(int(v) for v in row) for take in takes for row in take]
     logged = [c for _t, c in rounds]
-    # A run stopped by a fault (kiris.capture) may log rounds of the failed take that
+    # A run stopped early (fault or operator) may log rounds of the interrupted take that
     # never reached the CSV; anything else must match line for line.
-    stopped = "[stopped at take" in str(meta["notes"])
+    stopped = runs.stopped_early(meta)
     if logged[: len(flat)] != flat or (len(logged) != len(flat) and not stopped):
         raise RawDataError(f"{folder.name}: the CSV does not match the {tag} lines in serial.log")
     times: list[tuple[datetime, ...]] = []

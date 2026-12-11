@@ -171,3 +171,32 @@ def test_harness_rules() -> None:
     with pytest.raises(ValueError):
         FakeBench(dac_gain=(1.0,) * 4)
     assert np.isclose(FakeBench().ripple, 0.0)
+
+
+def test_stopped_run_is_skipped_by_make_results(tmp_path: Path) -> None:
+    raw = tmp_path / "raw"
+    run_folder(raw)
+    instrument = FakeInstrument(FakeBench(wiring="e1a", error_after_rounds=2))
+    instrument.wait_ready()
+    version = instrument.version()
+    meas, jig, stopped = e1a.acquire(instrument, SMALL)
+    meta = runs.build_metadata(
+        experiment="E1a",
+        when=local_now(),
+        version=version,
+        boards=["IO", "JIG"],
+        power=runs.FAKE_POWER,
+        n_avg=SMALL.rounds,
+        notes=f"[{stopped}]",
+        fake=True,
+    )
+    runs.write_run(raw, meta, e1a.run_files(instrument, SMALL, meas, jig))
+    assert results.main(raw=raw, out=tmp_path / "results") == 0  # skipped, not a failure
+    assert len(list((tmp_path / "results" / "E1a").iterdir())) == 1
+
+
+def test_boards_option_is_recorded(tmp_path: Path) -> None:
+    assert e1a.main(["--out", str(tmp_path), "--boards", "IO", "JIG", "BENCH"]) == 0
+    (folder,) = tmp_path.iterdir()
+    meta = json.loads((folder / "metadata.json").read_text())
+    assert meta["boards_present"] == ["IO", "JIG", "BENCH"]
