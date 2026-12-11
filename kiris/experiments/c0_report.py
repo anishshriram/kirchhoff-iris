@@ -1,0 +1,147 @@
+"""C0 outputs: results/C0/<run_id>/ (summary, figure), the console report, and `c0 fit`.
+
+`make results` regenerates results/C0 from the raw run and checks that an existing
+calibration file still matches a fresh fit; it never writes or rewrites one.
+`python -m kiris.experiments.c0 fit RUN` writes data/calibration/C0/<run_id>.json
+once, only for a real run that passed (owner, 2026-12-11).
+"""
+
+import json
+import sys
+from dataclasses import asdict
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+from kiris import calibration, paths, runs
+from kiris.clock import local_now
+from kiris.convert import CHANNEL_NAMES
+from kiris.experiments.c0_analysis import (
+    CHIP_GAIN_LIMIT_PCT,
+    RESIDUAL_LIMIT_MV,
+    C0Result,
+    analyse,
+    calibration_doc,
+    load,
+)
+from kiris.rawdata import read_metadata
+
+RESULTS_C0 = paths.RESULTS_DIR / "C0"
+MATCH_TOLERANCE = 1e-9
+
+
+def plot(result: C0Result, path: Path) -> None:
+    """Residual per channel against A3 volts, and the gains by chip."""
+    fig, (res_ax, gain_ax) = plt.subplots(2, 1, figsize=(8, 7))
+    ref = np.array(result.ref_volts)
+    residual = np.array(result.residual_mv)
+    n = len(ref) // 2
+    for k, name in enumerate(CHANNEL_NAMES):
+        color = f"C{k % 10}"
+        res_ax.plot(ref[:n], residual[:n, k], ".-", color=color, linewidth=0.6, label=name)
+        res_ax.plot(ref[n:], residual[n:, k], "x--", color=color, linewidth=0.4, markersize=3)
+    for limit in (RESIDUAL_LIMIT_MV, -RESIDUAL_LIMIT_MV):
+        res_ax.axhline(limit, color="red", linewidth=0.6, linestyle=":")
+    res_ax.set_xlabel("A3 (ref) reading (V)")
+    res_ax.set_ylabel("residual (mV)")
+    res_ax.set_title(f"C0 {result.run_id}: residual from each channel's line (. up, x down)")
+    res_ax.legend(fontsize=7, ncol=6)
+    gain_pct = (np.array(result.gain) - 1) * 100
+    gain_ax.bar(range(len(gain_pct)), gain_pct, color=[f"C{k // 4}" for k in range(12)])
+    gain_ax.set_xticks(range(12), CHANNEL_NAMES)
+    gain_ax.set_ylabel("gain onto A3 minus 1 (%)")
+    gain_ax.set_title(
+        f"chip spread {result.chip_spread_pct:.3f}% (limit {CHIP_GAIN_LIMIT_PCT}%)", fontsize=9
+    )
+    fig.tight_layout()
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
+
+
+def write_results(result: C0Result, out: Path = RESULTS_C0) -> Path:
+    """summary.json and c0.png, regenerated from the raw run (Q15)."""
+    folder = out / result.run_id
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "summary.json").write_text(json.dumps(asdict(result), indent=2) + "\n")
+    plot(result, folder / "c0.png")
+    return folder
+
+
+def report(result: C0Result) -> str:
+    """The console summary."""
+    verdict = "meets both checks" if result.passed else "does NOT meet the checks"
+    lines = [f"C0 {result.run_id}: {verdict} (gated by the owner and the Reviewer)"]
+    for k, name in enumerate(CHANNEL_NAMES):
+        mark = "ok" if result.residual_pass[k] else "OVER"
+        up_down = max(abs(row[k]) for row in result.up_down_mv)
+        lines.append(
+            f"  {name:>4}: gain {result.gain[k]:.5f}, "
+            f"offset {result.offset_volts[k] * 1e3:+.3f} mV, "
+            f"residual max {result.max_residual_mv[k]:.3f} mV ({mark}) rms "
+            f"{result.rms_residual_mv[k]:.3f}, up-down max {up_down:.3f} mV, "
+            f"settle shift {result.settle_shift_mv[k]:+.3f} mV"
+        )
+    chips = ", ".join(f"#{i + 1} {g:.5f}" for i, g in enumerate(result.chip_gain))
+    within = ", ".join(f"{w:.3f}%" for w in result.within_chip_spread_pct)
+    lines.append(
+        f"  chip gains {chips}: spread {result.chip_spread_pct:.3f}% "
+        f"(limit {CHIP_GAIN_LIMIT_PCT}%, {'ok' if result.chip_pass else 'OVER'}); within {within}"
+    )
+    for h in result.holds:
+        sd = " ".join(f"{v:.2f}" for v in h.sd_mv)
+        peaks = float(np.median(h.peak_cycles_per_round))
+        lines.append(
+            f"  {h.kind} hold, {h.round_ms:.2f} ms per round: sd mV {sd}; peak {peaks:.3f} c/round"
+        )
+        if h.sd_vs_ref_mv is not None:
+            vs = " ".join(f"{v:.2f}" for v in h.sd_vs_ref_mv)
+            lines.append(f"    minus A3 in the same round, sd mV {vs}")
+    tones = ", ".join(f"{f:.2f} Hz (off by {m:.3f})" for f, m in result.tone_hz)
+    lines.append(f"  tone fitting both holds: {tones}")
+    lines.extend(f"  warning: {w}" for w in result.warnings)
+    return "\n".join(lines)
+
+
+def check_calibration(result: C0Result, directory: Path = calibration.C0_DIR) -> str | None:
+    """A note if this run has a calibration file that no longer matches a fresh fit."""
+    path = directory / f"{result.run_id}.json"
+    if not path.is_file():
+        return None
+    doc = calibration.read(path)
+    stored = np.array([doc["gain"], doc["offset_volts"]], dtype=np.float64)
+    fresh = np.array([result.gain, result.offset_volts])
+    if np.allclose(stored, fresh, rtol=0, atol=MATCH_TOLERANCE):
+        return f"  calibration file {path.name} matches this fit"
+    return f"  warning: {path.name} differs from a fresh fit (the file is kept; owner decides)"
+
+
+def run(folder: Path, out: Path = RESULTS_C0) -> C0Result:
+    """Analyse one C0 run folder and write its results."""
+    result = analyse(*load(folder))
+    write_results(result, out)
+    return result
+
+
+def fit_command(folder: Path, directory: Path | None = None) -> int:
+    """`c0 fit`: write the calibration file for a real, passing run; never overwrite."""
+    meta = read_metadata(folder)
+    if meta.get("fake"):
+        print(f"c0: {folder.name} is fake data; no calibration written", file=sys.stderr)
+        return 1
+    result = analyse(*load(folder))
+    print(report(result))
+    if not result.passed:
+        print("c0: the run does not meet the checks; no calibration written", file=sys.stderr)
+        return 1
+    doc = calibration_doc(result, runs.kiris_git(), local_now().isoformat(timespec="seconds"))
+    try:
+        path = calibration.save(doc, directory or calibration.C0_DIR)
+    except calibration.CalibrationError as err:
+        print(f"c0: {err}", file=sys.stderr)
+        return 1
+    print(f"c0: wrote {path}")
+    return 0
