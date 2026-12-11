@@ -1,0 +1,24 @@
+{
+  "run_id": "E1a_2026-12-11T14-59",
+  "experiment": "E1a",
+  "date": "2026-12-11T14:59:58-05:00",
+  "kiris_git": "f834926ecdad84c0ce501344ec7333d45add8a44",
+  "firmware_git": "d2b806276dc9d58611438b03c780d631b55f5154",
+  "placement_version": null,
+  "calibration_version": null,
+  "boards_present": [
+    "IO",
+    "JIG"
+  ],
+  "power": "laptop battery",
+  "adc": {
+    "gain": "GAIN_ONE",
+    "sps": 128,
+    "n_avg": 20
+  },
+  "settle_ms": 5,
+  "notes": "BENCH (D) also wired: h=ADS2 A0, DIV=ADS2 A1, ref=ADS3 A3; diodes in, no weights",
+  "firmware_ver": "VER kirchhoff_iris d2b806276dc9d58611438b03c780d631b55f5154 i2c_hz=100000 gain=1 sps=128 settle_ms=5 failsafe_ms=3000 dac_mux=0,1,4,5,6",
+  "firmware_matches_repo": true,
+  "fake": false
+}
