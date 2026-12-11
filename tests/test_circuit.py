@@ -76,12 +76,44 @@ def test_model_uses_the_given_resistors() -> None:
     np.testing.assert_array_equal(dz[0, 1:], 0.0)
 
 
-def test_neuron_with_no_inputs_sits_at_offset() -> None:
-    positions = _one_neuron(0.5, 0.4)  # h2-h4 and all outputs have only Rf
+def test_neuron_with_no_inputs() -> None:
+    # h2 has only Rf as input, so V_lin = Vos(h2); its node also carries the h2-bar
+    # inverter's Ra (10k), so h_off = (Vos(h2) + Vos(h2bar)) / 2 (DR-12).
+    positions = _one_neuron(0.5, 0.4)
     ideal = circuit.ideal_params(positions)
-    params = dataclasses.replace(ideal, vos={**ideal.vos, "L1.h2": 0.003})
-    nodes = circuit.simulate(positions, params, np.zeros((3, 4)))
-    np.testing.assert_array_equal(nodes.h[:, 1], 0.003)  # follower: ref + Vos (Q11 C1)
+    x = np.zeros((3, 4))
+    # V_lin = -3 mV is below h_off = -1 mV: D2 off, the load holds h at h_off.
+    off = dataclasses.replace(ideal, vos={**ideal.vos, "L1.h2": -0.003, "L2.h2bar": 0.001})
+    np.testing.assert_allclose(circuit.simulate(positions, off, x).h[:, 1], -0.001, atol=1e-15)
+    # V_lin = +3 mV is above h_off = +1 mV: D2 conducts and h = V_lin = Vos (Q11 C1).
+    on = dataclasses.replace(ideal, vos={**ideal.vos, "L1.h2": 0.003, "L2.h2bar": -0.001})
+    np.testing.assert_allclose(circuit.simulate(positions, on, x).h[:, 1], 0.003, atol=1e-15)
+
+
+def test_off_level_by_hand() -> None:
+    # 10k to +3 mV, 10k to -1 mV, 5k to +2 mV: weights 1/4, 1/4, 1/2.
+    level = circuit.off_level([(10e3, 0.003), (10e3, -0.001), (5e3, 0.002)])
+    assert level == pytest.approx(0.25 * 0.003 - 0.25 * 0.001 + 0.5 * 0.002, abs=1e-15)
+    assert circuit.off_level([(10e3, 0.004)]) == pytest.approx(0.004, abs=1e-15)  # Q6 case
+    with pytest.raises(ValueError):
+        circuit.off_level([])
+
+
+def test_off_level_on_trained_network() -> None:
+    # h1 carries Rf (10k), the h1-bar Ra (10k) and L2.y2.h1 (w = -2, 5k): DR-12 weights.
+    model = wf.load(paths.WEIGHTS_JSON)
+    positions = pos.build(model.network, model.masks)
+    ideal = circuit.ideal_params(positions)
+    vos = {**ideal.vos, "L1.h1": 0.004, "L2.h1bar": -0.002, "L2.y2": 0.001, "L2.y1": 0.009}
+    params = dataclasses.replace(ideal, vos=vos)
+    level = circuit.hidden_off_level("h1", positions, params)
+    # y1 connects to h1-bar (w > 0), not to h1, so its offset doesn't count.
+    assert level == pytest.approx(0.25 * 0.004 - 0.25 * 0.002 + 0.5 * 0.001, abs=1e-15)
+
+
+def test_rectifier_branches_meet_at_off_level() -> None:
+    v = np.array([0.0015, 0.0020, 0.0025])
+    np.testing.assert_array_equal(circuit.rectify(v, 0.002), [0.002, 0.002, 0.0025])
 
 
 def test_stage_without_feedback_rejected() -> None:

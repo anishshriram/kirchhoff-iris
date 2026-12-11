@@ -114,16 +114,19 @@ def test_negative_bias_goes_to_5v() -> None:
     _check_case(*_single(b1=(2, -0.4), b2=(0, -0.7)), "L2.y1.bias", pos.FIVE_V, X)
 
 
-def test_rectifier_off_state_is_vos(model: wf.ModelFile) -> None:
-    # Q6: with D2 off, h = Vos (relative to ref). Pick a flower where h2 is off.
+def test_rectifier_off_state_is_off_level(model: wf.ModelFile) -> None:
+    # DR-12: with D2 off, h2 rests at the conductance-weighted mean of the offsets at
+    # the far ends of its Rf (10k), the h2-bar Ra (10k) and L2.y2.h2 (w = -2, 5k).
     x = data.scale(data.load().features, model.scaling)
     positions = pos.build(model.network, model.masks)
     ideal = circuit.ideal_params(positions)
     off = nw.forward(model.network, x).z[:, 1] < -0.1
     assert off.any()
-    vos = 0.0035
-    params = dataclasses.replace(ideal, vos={**ideal.vos, "L1.h2": vos})
+    vos = {**ideal.vos, "L1.h2": 0.0035, "L2.h2bar": -0.001, "L2.y2": 0.002}
+    params = dataclasses.replace(ideal, vos=vos)
+    h_off = 0.25 * 0.0035 + 0.25 * -0.001 + 0.5 * 0.002
     nodes = circuit.simulate(positions, params, x[off])
-    np.testing.assert_array_equal(nodes.h[:, 1], vos)
-    assert np.all(nodes.z[:, 1] < vos)
-    np.testing.assert_allclose(nodes.hbar[:, 1], -vos, rtol=0, atol=1e-15)  # ideal inverter
+    np.testing.assert_allclose(nodes.h[:, 1], h_off, rtol=0, atol=1e-15)
+    assert np.all(nodes.z[:, 1] < h_off)
+    # Matched inverter: h2-bar = -h2 + 2 Vos(h2bar).
+    np.testing.assert_allclose(nodes.hbar[:, 1], -h_off - 0.002, rtol=0, atol=1e-15)
