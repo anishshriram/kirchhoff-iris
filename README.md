@@ -29,8 +29,26 @@ make lint      # format check, lint, strict type check
 make test      # unit tests, no hardware required
 make train     # constrained training; writes data/model/weights.json
 make smoke     # whole pipeline against a simulated instrument (not implemented yet)
+make firmware  # compile the Uno firmware; fails on any warning in firmware/
+make upload    # upload it to the Uno on KIRIS_PORT (owner only)
 make backup    # copy the local-only files (notes, agent config) to iCloud Drive
 ```
+
+`make firmware` uses the arduino-cli bundled with Arduino IDE 2 (set `ARDUINO_CLI` to use another) and the libraries Adafruit MCP4725, Adafruit ADS1X15 and U8g2.
+
+## Instrument firmware
+The Uno answers plain-text lines at 115200 baud and returns raw ADC codes only; the PC does every conversion.
+
+| Command | Reply | Does |
+|---|---|---|
+| `SET c1 c2 c3 c4` | `OK SET` | sets the four input DACs (codes 0–4095) |
+| `MEAS n` | n × `D <12 codes>`, then `END MEAS n slow` | n rounds of all 12 channels: x1–x4, h1–h4, y1–y3, ref |
+| `JIG n` | n × `J <3 codes>`, then `END JIG n slow` | the resistor jig channels |
+| `CH k v` | `OK CH` | sets the DAC on mux channel k (the spare is channel 6) |
+| `PING` | `OK PING` | keep-alive |
+| `VER` | `VER kirchhoff_iris <git hash> <settings>` | firmware version and fixed settings |
+
+Errors reply `ERR <reason>`. With no command for 3 s, every DAC returns to mid-scale and the Uno prints `FAILSAFE`.
 
 ## Results
 _Not yet. The analysis ladder (model levels M1–M5), margin plot and pass/fail will appear here._
