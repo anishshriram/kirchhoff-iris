@@ -145,3 +145,9 @@ def test_fake_runs_never_go_into_raw(tmp_path: Path) -> None:
 def test_metadata_json_cannot_be_passed_as_a_file(tmp_path: Path) -> None:
     with pytest.raises(runs.RunFolderError):
         runs.write_run(tmp_path, good(), {"metadata.json": "{}"}, raw_dir=tmp_path / "raw")
+
+
+def test_stopped_early_matches_every_stop_note() -> None:
+    assert runs.stopped_early({"notes": "x [stopped at take 5: interrupted by the operator]"})
+    assert runs.stopped_early({"notes": "[stopped after 58 MEAS and 0 JIG takes: operator]"})
+    assert not runs.stopped_early({"notes": "all fine"})

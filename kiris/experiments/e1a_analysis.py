@@ -22,10 +22,18 @@ from pathlib import Path
 
 import numpy as np
 
+from kiris import runs
 from kiris.convert import LSB_VOLTS, FloatArray, IntArray
 from kiris.experiments.e1a import Plan
 from kiris.protocol import DAC_MUX_CHANNELS
-from kiris.rawdata import JigRun, MeasRun, load_jig_run, load_meas_run, read_metadata
+from kiris.rawdata import (
+    IncompleteRunError,
+    JigRun,
+    MeasRun,
+    load_jig_run,
+    load_meas_run,
+    read_metadata,
+)
 
 CLIP_CODE = 32767
 DAC_NAMES = ("x1", "x2", "x3", "x4", "spare")
@@ -145,7 +153,7 @@ class E1aResult:
 def analyse(meas: MeasRun, jig: JigRun, plan: Plan) -> E1aResult:
     """Fit all five DACs and run the mains check."""
     if len(meas.takes) < plan.hold_take or len(jig.takes) < len(plan.sweep):
-        raise ValueError(f"{meas.meta['run_id']}: incomplete E1a run ({meas.meta['notes']})")
+        raise IncompleteRunError(f"{meas.meta['run_id']}: incomplete E1a run")
     sweep = meas.takes[: plan.hold_take - 1]
     settings = meas.settings[: plan.hold_take - 1]
     dacs = [
@@ -181,7 +189,9 @@ def analyse(meas: MeasRun, jig: JigRun, plan: Plan) -> E1aResult:
 
 def load(folder: Path) -> tuple[MeasRun, JigRun, Plan]:
     """An E1a run folder: meas.csv, jig.csv and plan.json, all cross-checked."""
-    read_metadata(folder)
+    meta = read_metadata(folder)
+    if runs.stopped_early(meta) and not (folder / "jig.csv").is_file():
+        raise IncompleteRunError(f"{folder.name}: stopped before the spare DAC sweep")
     return (
         load_meas_run(folder),
         load_jig_run(folder),

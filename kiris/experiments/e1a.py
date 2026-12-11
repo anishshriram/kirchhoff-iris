@@ -117,6 +117,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="E1a: DAC sweep and mains check")
     parser.add_argument("--power", choices=runs.POWER, help="required on the real Uno")
     parser.add_argument("--notes", default="")
+    parser.add_argument(
+        "--boards", nargs="+", choices=runs.BOARDS, default=["IO", "JIG"], help="boards present"
+    )
     parser.add_argument("--port", help="serial port (else KIRIS_PORT; neither: the fake)")
     parser.add_argument("--out", type=Path, help="parent folder (default data/raw/)")
     args = parser.parse_args(argv)
@@ -137,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
         experiment=EXPERIMENT,
         when=when,
         version=version,
-        boards=["IO", "JIG"],
+        boards=args.boards,
         power=args.power if port else runs.FAKE_POWER,
         n_avg=ROUNDS,
         notes=(args.notes + (f" [{stopped}]" if stopped else "")).strip(),

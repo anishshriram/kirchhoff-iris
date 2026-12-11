@@ -30,7 +30,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from kiris import paths
+from kiris import paths, runs
 from kiris.convert import FloatArray, jig_ratio
 from kiris.rawdata import JigRun, load_jig_run
 
@@ -133,7 +133,7 @@ def analyse(run: JigRun, gold_ohms: float | None, meter_ohms: float | None) -> E
     warnings = []
     if len(ratios) < PLANNED_TAKES:
         warnings.append(f"only {len(ratios)} takes; E0 plans {PLANNED_TAKES}")
-    if "[stopped at take" in str(run.meta["notes"]):
+    if runs.stopped_early(run.meta):
         warnings.append("run stopped early: " + str(run.meta["notes"]))
     if run.slow:
         warnings.append(f"slow = {run.slow}: some conversions were polled (DR-16)")
