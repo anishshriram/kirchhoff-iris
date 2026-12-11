@@ -23,8 +23,9 @@ import numpy as np
 
 from kiris import config, paths, protocol, runs
 from kiris.clock import local_now
-from kiris.convert import CHANNEL_NAMES, LSB_VOLTS, jig_ratio
+from kiris.convert import LSB_VOLTS, jig_ratio
 from kiris.instrument import InstrumentError, Measurement, open_instrument
+from kiris.rawdata import MEAS_HEADER
 
 FAKE_RUNS_DIR = paths.REPO_ROOT / "build" / "fake-runs"  # git-ignored; never data/raw
 
@@ -64,9 +65,8 @@ def csv_text(takes: Sequence[Measurement]) -> str:
             setting = [take.dac[protocol.SPARE_MUX_CHANNEL]]
         else:
             if not lines:
-                set_cols = ",".join(f"set_{n}" for n in CHANNEL_NAMES[:4])
-                lines.append(f"take,round,{set_cols}," + ",".join(CHANNEL_NAMES))
-            setting = [take.dac[c] for c in protocol.INPUT_MUX_CHANNELS]
+                lines.append(MEAS_HEADER)
+            setting = [take.dac[c] for c in protocol.DAC_MUX_CHANNELS]
         for r, codes in enumerate(take.rounds, start=1):
             lines.append(",".join(str(v) for v in (t, r, *setting, *codes)))
     return "\n".join(lines) + "\n"

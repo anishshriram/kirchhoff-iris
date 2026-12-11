@@ -17,6 +17,7 @@ Unwired ADS inputs float near 4,500 counts.
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 
@@ -29,6 +30,7 @@ START_S = 1.6  # the Uno's bootloader runs before setup() prints READY
 MEAS_ROUND_S = 0.035  # Q10: 4 conversions at 128 SPS plus serial time
 JIG_ROUND_S = 0.026  # 3 conversions on ADS #3
 JIG_CHANNELS = [8, 9, 10]  # Q7: ADS #3 A0-A2 (top, mid, bottom) in the Q10 channel order
+N_DACS = len(protocol.DAC_MUX_CHANNELS)
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,13 @@ class FakeBench:
     failsafe_s: float = 3.0
     error_after_rounds: int | None = None  # inject "ERR ADC read failed"
     seed: int = 0
+    # "boards": as built; "e1a": x1-x4 DACs straight to ADS #1 A0-A3 (roadmap 3.5);
+    # "c0": all 12 ADS inputs on the spare DAC (Q11 C0 harness).
+    wiring: Literal["boards", "e1a", "c0"] = "boards"
+    dac_gain: tuple[float, ...] = (1.0,) * N_DACS  # per DAC, in DR-11 channel order
+    dac_offset_volts: tuple[float, ...] = (0.0,) * N_DACS
+    ripple: float = 0.0  # 60 Hz on the USB 5V, as a fraction; DAC outputs follow it (E0)
+    ripple_hz: float = 60.0
 
     def __post_init__(self) -> None:
         unknown = self.boards - BOARDS
@@ -57,6 +66,10 @@ class FakeBench:
             raise ValueError(f"boards must include IO and be from {sorted(BOARDS)}")
         if {"JIG", "L2"} <= self.boards:
             raise ValueError("JIG and L2 both use ADS #3 A0-A2 (Q7, Q10)")
+        if self.wiring != "boards" and self.boards & {"L1", "L2"}:
+            raise ValueError("the E1a and C0 harnesses replace L1/L2 on the ADS inputs")
+        if len(self.dac_gain) != N_DACS or len(self.dac_offset_volts) != N_DACS:
+            raise ValueError(f"dac_gain and dac_offset_volts need {N_DACS} values")
 
 
 def _model(bench: FakeBench) -> tuple[tuple[pos.Position, ...], circuit.CircuitParams]:
@@ -85,6 +98,7 @@ class FakeFirmware:
         self._rng = np.random.default_rng(self.bench.seed)
         self._out: deque[tuple[float, str]] = deque()
         self._last_command_s = START_S
+        self._busy_until = START_S
         self._failsafe_active = False
         self._model = _model(self.bench) if self.bench.boards & {"L1", "L2"} else None
         self._out.append((START_S, f"READY {protocol.FIRMWARE_NAME} {self.bench.firmware_git}"))
@@ -94,8 +108,10 @@ class FakeFirmware:
         """Run one command, as the firmware does when its newline arrives."""
         self._fire_failsafe(self.time_s)
         self.received.append(line)
+        self._busy_until = self.time_s
         if self._run(line.strip()):
-            self._last_command_s = self.time_s
+            # DR-16: the timer restarts when the command completes (after its last round)
+            self._last_command_s = self._busy_until
             self._failsafe_active = False
 
     def read_line(self, timeout_s: float) -> str | None:
@@ -193,20 +209,49 @@ class FakeFirmware:
         rounds = values[0]
         volts = self._jig_volts() if jig else self._node_volts()
         index = JIG_CHANNELS if jig else list(range(N_CHANNELS))
+        driven = self._dac_driven(jig)
+        round_s = JIG_ROUND_S if jig else MEAS_ROUND_S
+        # Q10: a MEAS round converts channel k on all 3 chips at once, k = 0..3 in turn;
+        # a JIG round converts A0, A1, A2 in turn. Each sees the ripple at its own time.
+        slot = np.arange(3) / 3 if jig else (np.arange(N_CHANNELS) % 4) / 4
+        now = self.time_s  # lines appear as rounds finish; the reader's clock catches up
         for r in range(rounds):
             if self.bench.error_after_rounds is not None and r == self.bench.error_after_rounds:
-                self._emit("ERR ADC read failed")
+                self._push(now, "ERR ADC read failed")
+                self._busy_until = now
                 return
-            self.time_s += JIG_ROUND_S if jig else MEAS_ROUND_S
-            codes = self._codes(volts, index)
-            self._emit(("J " if jig else "D ") + " ".join(str(c) for c in codes))
-        self._emit(f"END {'JIG' if jig else 'MEAS'} {rounds} 0")
+            t = now + slot * round_s
+            ripple = 1 + self.bench.ripple * np.sin(2 * np.pi * self.bench.ripple_hz * t)
+            now += round_s
+            codes = self._codes(volts * (1 + driven * (ripple - 1)), index)
+            self._push(now, ("J " if jig else "D ") + " ".join(str(c) for c in codes))
+        self._push(now, f"END {'JIG' if jig else 'MEAS'} {rounds} 0")
+        self._busy_until = now
 
     def _dac_volts(self, channel: int) -> float:
-        return self.bench.vcc * self.dac[channel] / 4096
+        b = self.bench
+        i = protocol.DAC_MUX_CHANNELS.index(channel)
+        volts = b.vcc * b.dac_gain[i] * self.dac[channel] / 4096 + b.dac_offset_volts[i]
+        return min(max(volts, 0.0), b.vcc)  # the output can't pass its rails
+
+    def _dac_driven(self, jig: bool) -> FloatArray:
+        """1 where a channel follows a DAC output (and so the supply ripple), else 0."""
+        wiring = self.bench.wiring
+        if jig:
+            return np.array([1.0, 1.0, 0.0]) if wiring != "c0" else np.ones(3)
+        mask = np.zeros(N_CHANNELS)
+        if wiring == "c0":
+            mask[:] = 1.0
+        if wiring == "e1a":
+            mask[:4] = 1.0
+        if wiring != "c0" and "JIG" in self.bench.boards:
+            mask[8:10] = 1.0
+        return mask
 
     def _jig_volts(self) -> FloatArray:
         b = self.bench
+        if b.wiring == "c0":
+            return np.full(3, self._dac_volts(protocol.SPARE_MUX_CHANNEL))
         if "JIG" not in b.boards:
             return np.full(3, np.nan)
         top = self._dac_volts(protocol.SPARE_MUX_CHANNEL)
@@ -215,7 +260,11 @@ class FakeFirmware:
 
     def _node_volts(self) -> FloatArray:
         volts = np.full(N_CHANNELS, np.nan)
-        if self._model is not None:
+        if self.bench.wiring == "c0":
+            return np.full(N_CHANNELS, self._dac_volts(protocol.SPARE_MUX_CHANNEL))
+        if self.bench.wiring == "e1a":
+            volts[:4] = [self._dac_volts(c) for c in protocol.INPUT_MUX_CHANNELS]
+        elif self._model is not None:
             positions, params = self._model
             x = np.array([[self._dac_volts(c) for c in protocol.INPUT_MUX_CHANNELS]]) - params.v_ref
             nodes = circuit.simulate(positions, params, x)

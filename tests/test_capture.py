@@ -36,8 +36,8 @@ def test_meas_capture(tmp_path: Path) -> None:
     assert capture.main(argv) == 0
     (folder,) = tmp_path.iterdir()
     rows = (folder / "meas.csv").read_text().splitlines()
-    assert rows[0].startswith("take,round,set_x1,set_x2,set_x3,set_x4,x1,")
-    assert rows[1].startswith("1,1,1,2,3,4,") and len(rows) == 3
+    assert rows[0].startswith("take,round,set_x1,set_x2,set_x3,set_x4,set_spare,x1,")
+    assert rows[1].startswith("1,1,1,2,3,4,2048,") and len(rows) == 3
 
 
 def test_meas_needs_codes_and_real_uno_needs_power(tmp_path: Path) -> None:
