@@ -167,11 +167,17 @@ def test_serial_transport_joins_partial_lines(monkeypatch: pytest.MonkeyPatch) -
         def flush(self) -> None:
             pass
 
+        def fileno(self) -> int:
+            return 99
+
         def close(self) -> None:
             pass
 
+    locks: list[int] = []
     monkeypatch.setattr(inst.serial, "Serial", Port)
+    monkeypatch.setattr(inst.fcntl, "ioctl", lambda fd, request: locks.append(request))
     transport = inst.SerialTransport("/dev/null")
+    assert locks == [inst.termios.TIOCEXCL]  # exclusive: an upload can't reset a run
     assert transport.read_line(0.1) is None  # half a line so far
     assert transport.read_line(0.1) == "OK PING"
     assert transport.read_line(0.1) is None
