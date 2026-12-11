@@ -64,23 +64,32 @@ bool adsStart(uint8_t chip, uint8_t channel) {
 }
 
 // Waits until every chip in [first, first + count) has pulled its RDY pin low,
-// then confirms with each chip's OS bit (read only after all pins are low, so the
-// bus stays quiet during conversions). A chip whose OS bit is still 0 is polled
-// and counted in slowRdy.
+// then confirms with each chip's OS bit (read only after the wait, so the bus
+// stays quiet during conversions). slowRdy counts each conversion whose RDY pin
+// never fell before RDY_TIMEOUT_MS (a dead pin, or a chip that lost its
+// conversion-ready thresholds) and each whose OS bit still had to be polled.
+// E1a (2026-12-11): a pin timeout alone used to go uncounted, because by then
+// the OS bit is already set.
 bool waitAndRead(uint8_t first, uint8_t count, int16_t *codes, uint16_t &slowRdy) {
   const uint32_t start = millis();
+  bool lowSeen[N_ADS] = {false, false, false};
   bool allLow = false;
   while (!allLow && millis() - start <= RDY_TIMEOUT_MS) {
     allLow = true;
     for (uint8_t c = first; c < first + count; c++) {
-      if (digitalRead(ADS_RDY_PIN[c]) == HIGH) {
+      if (digitalRead(ADS_RDY_PIN[c]) == LOW) {
+        lowSeen[c] = true;
+      } else {
         allLow = false;
       }
     }
   }
   for (uint8_t c = first; c < first + count; c++) {
     uint16_t config = 0;
-    bool counted = false;
+    bool counted = !lowSeen[c];
+    if (counted) {
+      slowRdy++;  // RDY pin timeout
+    }
     for (;;) {
       if (!adsRead(c, ADS_REG_CONFIG, config)) {
         return false;

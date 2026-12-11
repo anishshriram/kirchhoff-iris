@@ -9,7 +9,7 @@
 //   PING             -> OK PING                keep-alive (DR-16)
 //   VER              -> VER kirchhoff_iris <git> <settings>
 // Errors reply "ERR <reason>". "slow" counts conversions whose RDY pin didn't
-// signal completion and had to be polled. On start-up: "READY kirchhoff_iris
+// fall within the timeout or that had to be polled. On start-up: "READY kirchhoff_iris
 // <git>". With no command for FAILSAFE_MS: every DAC to 2048 and "FAILSAFE".
 //
 // The Uno does no math on measurements: it returns raw ADC codes (Q13).

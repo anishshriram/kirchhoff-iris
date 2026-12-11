@@ -94,3 +94,12 @@ def test_oled_drawn_only_at_startup(sources: dict[str, str]) -> None:
 def test_sketch_folder_matches_layout() -> None:
     assert Path(fb.paths.REPO_ROOT) / "firmware" / "kirchhoff_iris" == fb.SKETCH_DIR
     assert (fb.SKETCH_DIR / "kirchhoff_iris.ino").is_file()
+
+
+def test_ready_pin_timeouts_are_counted(sources: dict[str, str]) -> None:
+    # E1a (2026-12-11): a dead RDY pin ran every wait to the timeout, but the OS bit
+    # was set by then, so slow stayed 0. A pin that never fell must count as slow.
+    io = sources["io.cpp"]
+    body = io[io.index("bool waitAndRead(") : io.index("bool ioBegin(")]
+    assert "lowSeen[c] = true" in body
+    assert re.search(r"bool counted = !lowSeen\[c\];\s*if \(counted\) \{\s*slowRdy\+\+;", body)
