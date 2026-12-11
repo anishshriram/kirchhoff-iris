@@ -47,9 +47,11 @@ firmware: venv-check
 upload: venv-check
 	$(BIN)/python -m kiris.firmware_build upload
 
-# Real Uno (KIRIS_PORT): stop and ask first, owner present.
+# Real Uno (KIRIS_PORT): stop and ask first, owner present. The guard test fails by design
+# when hardware tests run, so it only belongs in make test (where it is skipped).
 test-hw: venv-check
-	$(BIN)/pytest --hardware -m hardware
+	$(BIN)/pytest --hardware -m hardware \
+		--deselect tests/test_hardware_marker.py::test_hardware_marker_is_skipped_by_default
 
 results:
 	@echo "results: not implemented yet"
