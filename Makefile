@@ -32,8 +32,9 @@ test: venv-check
 train: venv-check
 	$(BIN)/python -m kiris.train
 
-smoke:
-	@echo "smoke: not implemented yet"
+# End to end against the fake instrument; output goes to a temp folder, never data/raw/.
+smoke: venv-check
+	$(BIN)/python -m kiris.smoke
 
 sim:
 	@echo "sim: not implemented yet"
@@ -46,8 +47,9 @@ firmware: venv-check
 upload: venv-check
 	$(BIN)/python -m kiris.firmware_build upload
 
-test-hw:
-	@echo "test-hw: not implemented yet"
+# Real Uno (KIRIS_PORT): stop and ask first, owner present.
+test-hw: venv-check
+	$(BIN)/pytest --hardware -m hardware
 
 results:
 	@echo "results: not implemented yet"
