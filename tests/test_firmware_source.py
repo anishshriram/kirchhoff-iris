@@ -103,3 +103,10 @@ def test_ready_pin_timeouts_are_counted(sources: dict[str, str]) -> None:
     body = io[io.index("bool waitAndRead(") : io.index("bool ioBegin(")]
     assert "lowSeen[c] = true" in body
     assert re.search(r"bool counted = !lowSeen\[c\];\s*if \(counted\) \{\s*slowRdy\+\+;", body)
+
+
+def test_round_line_is_sent_before_the_next_round(sources: dict[str, str]) -> None:
+    # C0 (2026-12-11): serial sending during slot 0 dipped the 5 V; A0 read 0.08% low.
+    ino = sources["kirchhoff_iris.ino"]
+    body = ino[ino.index("void printCodes(") : ino.index("void commandMeasure(")]
+    assert re.search(r"Serial\.println\(\);\s*Serial\.flush\(\);\s*\}\s*$", body)
