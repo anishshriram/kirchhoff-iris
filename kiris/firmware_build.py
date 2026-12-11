@@ -112,13 +112,21 @@ def build(sketch_dir: Path = SKETCH_DIR, firmware_root: Path = FIRMWARE_ROOT) ->
 
 
 def upload(port: str | None) -> int:
-    """Upload the last build. Stop and ask first: this touches the real Uno."""
+    """Compile afresh, then upload. Stop and ask first: this touches the real Uno.
+
+    Rebuilding first means the Uno never gets a stale build from an older commit,
+    and a build with a project warning (DR-10) is never uploaded.
+    """
     chosen = port or config.serial_port()
     try:
         command = upload_command(cli_path(), chosen or "")
     except ValueError as err:
         print(f"upload: {err}", file=sys.stderr)
         return 2
+    built = build()
+    if built != 0:
+        print("upload: not uploading, the build failed", file=sys.stderr)
+        return built
     return subprocess.run(command, check=False).returncode
 
 

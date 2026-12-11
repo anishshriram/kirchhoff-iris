@@ -41,6 +41,11 @@ files = ["kiris"]
 module = ["sklearn.*"]
 ignore_missing_imports = true
 
+# pyserial ships no type information; kiris.instrument keeps the port behind a typed wrapper.
+[[tool.mypy.overrides]]
+module = ["serial", "serial.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Import kiris from the repo even if the editable-install .pth is skipped (hidden by iCloud).
