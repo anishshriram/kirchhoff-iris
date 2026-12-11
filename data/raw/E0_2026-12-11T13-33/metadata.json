@@ -1,0 +1,24 @@
+{
+  "run_id": "E0_2026-12-11T13-33",
+  "experiment": "E0",
+  "date": "2026-12-11T13:33:31-05:00",
+  "kiris_git": "32f4346fdeb52345e4cb833103fe1628ac5d7927",
+  "firmware_git": "d2b806276dc9d58611438b03c780d631b55f5154",
+  "placement_version": null,
+  "calibration_version": null,
+  "boards_present": [
+    "IO",
+    "JIG"
+  ],
+  "power": "laptop battery",
+  "adc": {
+    "gain": "GAIN_ONE",
+    "sps": 128,
+    "n_avg": 20
+  },
+  "settle_ms": 5,
+  "notes": "E0 part 9.91k on meter; GOLD 9.96-9.97k",
+  "firmware_ver": "VER kirchhoff_iris d2b806276dc9d58611438b03c780d631b55f5154 i2c_hz=100000 gain=1 sps=128 settle_ms=5 failsafe_ms=3000 dac_mux=0,1,4,5,6",
+  "firmware_matches_repo": true,
+  "fake": false
+}

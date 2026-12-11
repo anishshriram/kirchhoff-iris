@@ -1,0 +1,36 @@
+{
+  "run_id": "E0_2026-12-11T13-30",
+  "takes": 4,
+  "rounds_per_take": [
+    20,
+    20,
+    20,
+    20
+  ],
+  "ratio": 1.0010390363094483,
+  "take_means": [
+    0.9961170431847229,
+    0.9985091428143512,
+    1.0064582853639057,
+    1.0030716738748136
+  ],
+  "take_sd_percent": [
+    0.1484309173797357,
+    0.16381306033756177,
+    0.267004305976007,
+    0.2029892640878573
+  ],
+  "take_to_take_percent": 0.46185568307240815,
+  "pooled_round_percent": 0.20121648223186783,
+  "passed": false,
+  "ideal": false,
+  "outliers": [],
+  "take_to_take_without_outliers_percent": null,
+  "top_drift_percent": 0.5132623698292424,
+  "slow": 0,
+  "meter": null,
+  "warnings": [
+    "only 4 takes; E0 plans 20",
+    "run stopped early: E0 part 9.91k on meter; GOLD 9.96-9.97k [stopped at take 5: interrupted by the operator]"
+  ]
+}

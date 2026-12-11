@@ -20,7 +20,7 @@ venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-build/
+/build/
 dist/
 
 # LTspice outputs (regenerated)
