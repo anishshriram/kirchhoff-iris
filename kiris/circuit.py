@@ -91,7 +91,7 @@ def _stage(
     params: CircuitParams,
     lines: Mapping[str, FloatArray],
 ) -> FloatArray:
-    rf = 0.0
+    rf: float | None = None
     inputs: list[tuple[float, FloatArray]] = []
     for p in positions:
         if p.opamp != opamp:
@@ -100,6 +100,9 @@ def _stage(
             rf = params.ohms[p.id]
         else:
             inputs.append((params.ohms[p.id], lines[p.source]))
+    if rf is None:
+        # Without feedback the stage is an open-loop comparator, not anything Q6 models.
+        raise ValueError(f"op-amp {opamp} has no feedback resistor")
     v_lin = linear_stage(rf, inputs, params.vos[opamp])
     # A neuron whose weights and bias are all pruned still has an output: Vos * NG.
     return np.broadcast_to(v_lin, lines[pos.GND].shape).copy()

@@ -84,6 +84,12 @@ def test_neuron_with_no_inputs_sits_at_offset() -> None:
     np.testing.assert_array_equal(nodes.h[:, 1], 0.003)  # follower: ref + Vos (Q11 C1)
 
 
+def test_stage_without_feedback_rejected() -> None:
+    positions = tuple(p for p in _one_neuron(0.5, 0.4) if p.id != "L1.h1.rf")
+    with pytest.raises(ValueError, match=r"L1\.h1 "):
+        circuit.simulate(positions, circuit.ideal_params(positions), np.zeros((1, 4)))
+
+
 def test_params_must_match_positions() -> None:
     positions = _one_neuron(0.5, 0.4)
     ideal = circuit.ideal_params(positions)
