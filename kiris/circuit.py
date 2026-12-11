@@ -1,0 +1,147 @@
+"""Op-amp-by-op-amp model of L1 and L2: every node voltage from parts and offsets.
+
+Implements the decision Q6 circuit-model equations. All voltages are relative to
+ref, in volts (= network units, Q3). For each op-amp half, the sum runs over the
+resistors on its (-) node; v_r is the voltage of the line resistor r connects to:
+
+- noise gain NG = 1 + Rf * sum(1 / R_r)
+- linear stage V_lin = -Rf * sum(v_r / R_r) + Vos * NG
+- inverter: x-bar (or h-bar) = V_lin with input Ra and feedback Rb
+- output neuron: y = V_lin
+- hidden neuron (precision rectifier): h = max(V_lin, Vos). With D2 off no
+  current flows in Rf, so h sits at the (-) node, which is ref + Vos.
+- bias lines: v(GND) = -V_ref, v(5V) = V_5V - V_ref
+
+The op-amps are ideal apart from Vos (infinite gain, no bias current), the
+diodes are ideal switches, and the lines have zero source resistance. With
+ideal parts (exact resistors, Vos = 0, V_ref = 2.5 V, V_5V = 5.0 V) the
+model equals the abstract network exactly (S2, Q14). Later model levels (Q14
+M2-M5) use the same equations with nominal or measured values.
+"""
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+
+import numpy as np
+
+from kiris import positions as pos
+from kiris.network import HIDDEN_NAMES, INPUT_NAMES, N_INPUTS, OUTPUT_NAMES, FloatArray, Nodes
+
+V_REF_NOMINAL = 2.5  # Q3: ref is 5V / 2 from the divider on L1
+V_5V_NOMINAL = 5.0
+
+
+@dataclass(frozen=True)
+class CircuitParams:
+    """Everything the model needs besides the inputs.
+
+    `ohms` holds every resistor by position ID, `vos` the input offset (V) of each of
+    the 15 op-amp halves in `positions.OPAMPS`, and `v_ref` / `v_5v` the absolute
+    ref and supply voltages (V).
+    """
+
+    ohms: Mapping[str, float]
+    vos: Mapping[str, float]
+    v_ref: float = V_REF_NOMINAL
+    v_5v: float = V_5V_NOMINAL
+
+
+def ideal_params(positions: Iterable[pos.Position]) -> CircuitParams:
+    """Exact resistor values, no offsets, nominal ref and 5V: model level M1 (Q14)."""
+    return CircuitParams(
+        ohms={p.id: p.ideal_ohms for p in positions},
+        vos=dict.fromkeys(pos.OPAMPS, 0.0),
+    )
+
+
+def linear_stage(rf: float, inputs: Iterable[tuple[float, FloatArray]], vos: float) -> FloatArray:
+    """Q6: V_lin = -Rf * sum(v_r / R_r) + Vos * NG, with NG = 1 + Rf * sum(1 / R_r).
+
+    `inputs` holds (R_r, v_r) for each resistor on the (-) node except the feedback one.
+    """
+    current: FloatArray = np.zeros(1)
+    conductance = 0.0
+    for ohms, volts in inputs:
+        current = current + volts / ohms
+        conductance += 1.0 / ohms
+    noise_gain = 1.0 + rf * conductance
+    result: FloatArray = np.asarray(-rf * current + vos * noise_gain, dtype=np.float64)
+    return result
+
+
+def rectify(v_lin: FloatArray, vos: float) -> FloatArray:
+    """Q6 hidden neuron output: h = max(V_lin, Vos)."""
+    return np.maximum(v_lin, vos)
+
+
+def _check(positions: tuple[pos.Position, ...], params: CircuitParams) -> None:
+    ids = {p.id for p in positions}
+    if set(params.ohms) != ids:
+        missing, extra = sorted(ids - set(params.ohms)), sorted(set(params.ohms) - ids)
+        raise ValueError(
+            f"resistances do not match the positions: missing {missing}, extra {extra}"
+        )
+    if set(params.vos) != set(pos.OPAMPS):
+        raise ValueError(f"vos must give exactly the op-amps {pos.OPAMPS}")
+
+
+def _stage(
+    opamp: str,
+    positions: tuple[pos.Position, ...],
+    params: CircuitParams,
+    lines: Mapping[str, FloatArray],
+) -> FloatArray:
+    rf = 0.0
+    inputs: list[tuple[float, FloatArray]] = []
+    for p in positions:
+        if p.opamp != opamp:
+            continue
+        if p.role == pos.Role.FEEDBACK:
+            rf = params.ohms[p.id]
+        else:
+            inputs.append((params.ohms[p.id], lines[p.source]))
+    v_lin = linear_stage(rf, inputs, params.vos[opamp])
+    # A neuron whose weights and bias are all pruned still has an output: Vos * NG.
+    return np.broadcast_to(v_lin, lines[pos.GND].shape).copy()
+
+
+def simulate(positions: tuple[pos.Position, ...], params: CircuitParams, x: FloatArray) -> Nodes:
+    """Every node for inputs x (N, 4), in volts relative to ref, stage by stage.
+
+    x is the input rows' voltage relative to ref (the DAC outputs as read back at the
+    row, Q8). The returned z is each hidden stage's V_lin.
+    """
+    _check(positions, params)
+    x = np.atleast_2d(np.asarray(x, dtype=np.float64))
+    if x.shape[1] != N_INPUTS:
+        raise ValueError(f"x must have {N_INPUTS} columns, got shape {x.shape}")
+    n = x.shape[0]
+    lines: dict[str, FloatArray] = {
+        pos.GND: np.full(n, -params.v_ref),
+        pos.FIVE_V: np.full(n, params.v_5v - params.v_ref),
+    }
+    for i, name in enumerate(INPUT_NAMES):
+        lines[name] = x[:, i]
+    for name in pos.L1_INVERTERS:
+        lines[name] = _stage(f"L1.{name}", positions, params, lines)
+    z: dict[str, FloatArray] = {}
+    for name in HIDDEN_NAMES:
+        opamp = f"L1.{name}"
+        z[name] = _stage(opamp, positions, params, lines)
+        lines[name] = rectify(z[name], params.vos[opamp])
+    for name in pos.L2_INVERTERS:
+        lines[name] = _stage(f"L2.{name}", positions, params, lines)
+    for name in OUTPUT_NAMES:
+        lines[name] = _stage(f"L2.{name}", positions, params, lines)
+
+    def cols(names: Iterable[str], source: Mapping[str, FloatArray]) -> FloatArray:
+        return np.column_stack([source[k] for k in names])
+
+    return Nodes(
+        x=x,
+        xbar=cols(pos.L1_INVERTERS, lines),
+        z=cols(HIDDEN_NAMES, z),
+        h=cols(HIDDEN_NAMES, lines),
+        hbar=cols(pos.L2_INVERTERS, lines),
+        y=cols(OUTPUT_NAMES, lines),
+    )
