@@ -107,3 +107,33 @@ def test_build_passes_with_only_core_warnings(monkeypatch: pytest.MonkeyPatch) -
 def test_build_reports_compile_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     _fake_compiler(monkeypatch, 1, f"{SKETCH}/io.cpp:3:1: error: oops")
     assert fb.build() == 1
+
+
+def test_upload_rebuilds_first_and_stops_on_a_failed_build(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+
+    def run(*args: object, **kwargs: object) -> None:
+        raise AssertionError("arduino-cli upload must not run after a failed build")
+
+    monkeypatch.setattr(fb, "build", lambda: calls.append("build") or 1)
+    monkeypatch.setattr(fb.subprocess, "run", run)
+    assert fb.upload("/dev/cu.usbmodem1") == 1
+    assert calls == ["build"]
+
+
+def test_upload_runs_after_a_clean_build(monkeypatch: pytest.MonkeyPatch) -> None:
+    order: list[str] = []
+
+    class Done:
+        returncode = 0
+
+    def run(command: list[str], check: bool) -> Done:
+        order.append(command[1])
+        return Done()
+
+    monkeypatch.setattr(fb, "build", lambda: order.append("build") or 0)
+    monkeypatch.setattr(fb.subprocess, "run", run)
+    assert fb.upload("/dev/cu.usbmodem1") == 0
+    assert order == ["build", "upload"]
