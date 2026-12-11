@@ -135,3 +135,29 @@ def test_params_must_match_positions() -> None:
             circuit.simulate(positions, bad, x)
     with pytest.raises(ValueError):
         circuit.simulate(positions, ideal, np.zeros((1, 3)))
+
+
+def test_l1_alone() -> None:
+    # Before L2 is built, only Rf is on h, so h_off = Vos(h) as in Q6 (DR-12).
+    model = wf.load(paths.WEIGHTS_JSON)
+    full = pos.build(model.network, model.masks)
+    l1 = pos.on_boards(full, ("L1",))
+    assert {p.board for p in l1} == {"L1"}
+    ideal = circuit.ideal_params(l1)
+    vos = {**ideal.vos, "L1.h2": 0.0035, "L2.h2bar": -0.001, "L2.y2": 0.002}
+    params = dataclasses.replace(ideal, vos=vos)
+    assert circuit.hidden_off_level("h2", l1, params) == pytest.approx(0.0035, abs=1e-15)
+    x = np.random.default_rng(1).uniform(-1.0, 1.0, size=(200, 4))
+    nodes = circuit.simulate(l1, params, x)
+    assert np.isnan(nodes.hbar).all() and np.isnan(nodes.y).all()
+    np.testing.assert_allclose(nodes.h[:, 1], np.maximum(nodes.z[:, 1], 0.0035), atol=1e-15)
+    # L1 nodes are the same as in the full build when every Vos is zero.
+    both = circuit.simulate(full, circuit.ideal_params(full), x)
+    alone = circuit.simulate(l1, circuit.ideal_params(l1), x)
+    np.testing.assert_array_equal(alone.h, both.h)
+    np.testing.assert_array_equal(alone.xbar, both.xbar)
+
+
+def test_unknown_board_rejected() -> None:
+    with pytest.raises(ValueError):
+        pos.on_boards(_one_neuron(0.5, 0.4), ("L3",))

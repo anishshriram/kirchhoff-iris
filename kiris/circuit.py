@@ -118,8 +118,10 @@ def _check(positions: tuple[pos.Position, ...], params: CircuitParams) -> None:
         raise ValueError(
             f"resistances do not match the positions: missing {missing}, extra {extra}"
         )
-    if set(params.vos) != set(pos.OPAMPS):
-        raise ValueError(f"vos must give exactly the op-amps {pos.OPAMPS}")
+    needed = {p.opamp for p in positions}
+    if not needed <= set(params.vos) <= set(pos.OPAMPS):
+        missing, extra = sorted(needed - set(params.vos)), sorted(set(params.vos) - set(pos.OPAMPS))
+        raise ValueError(f"vos must cover every fitted op-amp: missing {missing}, unknown {extra}")
 
 
 def _stage(
@@ -128,6 +130,10 @@ def _stage(
     params: CircuitParams,
     lines: Mapping[str, FloatArray],
 ) -> FloatArray:
+    """V_lin of one op-amp half; NaN for every input if none of its parts is fitted."""
+    shape = lines[pos.GND].shape
+    if not any(p.opamp == opamp for p in positions):
+        return np.full(shape, np.nan)  # stage not built (e.g. L2 during the L1 stage)
     rf: float | None = None
     inputs: list[tuple[float, FloatArray]] = []
     for p in positions:
@@ -142,14 +148,16 @@ def _stage(
         raise ValueError(f"op-amp {opamp} has no feedback resistor")
     v_lin = linear_stage(rf, inputs, params.vos[opamp])
     # A neuron whose weights and bias are all pruned still has an output: Vos * NG.
-    return np.broadcast_to(v_lin, lines[pos.GND].shape).copy()
+    return np.broadcast_to(v_lin, shape).copy()
 
 
 def simulate(positions: tuple[pos.Position, ...], params: CircuitParams, x: FloatArray) -> Nodes:
     """Every node for inputs x (N, 4), in volts relative to ref, stage by stage.
 
     x is the input rows' voltage relative to ref (the DAC outputs as read back at the
-    row, Q8). The returned z is each hidden stage's V_lin.
+    row, Q8). The returned z is each hidden stage's V_lin. Only the given positions
+    are fitted: pass `positions.on_boards(..., ("L1",))` to model L1 before L2 is
+    built (DR-12); nodes of op-amps with no parts are NaN.
     """
     _check(positions, params)
     x = np.atleast_2d(np.asarray(x, dtype=np.float64))
@@ -168,7 +176,10 @@ def simulate(positions: tuple[pos.Position, ...], params: CircuitParams, x: Floa
     for name in HIDDEN_NAMES:
         opamp = f"L1.{name}"
         z[name] = _stage(opamp, positions, params, lines)
-        lines[name] = rectify(z[name], hidden_off_level(name, positions, params))
+        built = any(p.opamp == opamp for p in positions)
+        lines[name] = (
+            rectify(z[name], hidden_off_level(name, positions, params)) if built else z[name]
+        )
     for name in pos.L2_INVERTERS:
         lines[name] = _stage(f"L2.{name}", positions, params, lines)
     for name in OUTPUT_NAMES:
