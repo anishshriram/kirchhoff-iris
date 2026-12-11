@@ -1,6 +1,6 @@
 """`make results`: regenerate every result from `data/raw/` (Q15).
 
-Each run folder is dispatched on its metadata's experiment. Only E0 exists so far;
+Each run folder is dispatched on its metadata's experiment. E0 and E1a so far;
 later experiments add their analysis here. Fake runs never reach data/raw/
 (kiris.runs), so everything found is real data.
 """
@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from kiris import paths
-from kiris.experiments import e0
+from kiris.experiments import e0, e1a_report
 from kiris.rawdata import load_jig_run, read_metadata
 
 
@@ -24,6 +24,9 @@ def main(raw: Path = paths.RAW_DIR, out: Path = paths.RESULTS_DIR) -> int:
     for folder in run_folders(raw):
         try:
             experiment = read_metadata(folder)["experiment"]
+            if experiment == "E1a":
+                print(e1a_report.report(e1a_report.run(folder, out / "E1a")))
+                continue
             if experiment != "E0":
                 print(f"results: {folder.name}: no analysis for {experiment} yet")
                 continue

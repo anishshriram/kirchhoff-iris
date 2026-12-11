@@ -15,7 +15,7 @@ is kept in `log` with a local timestamp, for the run folder's `serial.log`.
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal, Protocol
 
 import serial
@@ -205,6 +205,11 @@ class Instrument:
         self.ch(protocol.SPARE_MUX_CHANNEL, code)
         return self._measure("JIG", rounds)
 
+    def meas_spare(self, rounds: int, code: int) -> Measurement:
+        """Set the spare DAC (CH 6) and take MEAS rounds straight away (Q11 C0 harness)."""
+        self.ch(protocol.SPARE_MUX_CHANNEL, code)
+        return self._measure("MEAS", rounds)
+
     def _measure(self, kind: Literal["MEAS", "JIG"], rounds: int) -> Measurement:
         failsafes_at_setting = self.failsafes
         command = protocol.meas_command(rounds) if kind == "MEAS" else protocol.jig_command(rounds)
@@ -234,7 +239,9 @@ class FakeInstrument(Instrument):
 
     def __init__(self, bench: FakeBench | None = None) -> None:
         self.firmware = FakeFirmware(bench)
-        super().__init__(self.firmware)
+        start = local_now()
+        # Log times follow the fake's simulated clock, as the real link's follow the Uno.
+        super().__init__(self.firmware, now=lambda: start + timedelta(seconds=self.firmware.time_s))
 
 
 def open_instrument(port: str | None, bench: FakeBench | None = None) -> Instrument:
