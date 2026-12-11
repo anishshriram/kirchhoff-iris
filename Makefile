@@ -38,12 +38,13 @@ smoke:
 sim:
 	@echo "sim: not implemented yet"
 
-firmware:
-	@echo "firmware: not implemented yet"
+# Uno firmware: clean build with all warnings; fails only on warnings in firmware/ (DR-10).
+firmware: venv-check
+	$(BIN)/python -m kiris.firmware_build compile
 
-# Stop and ask before uploading (AGENTS.md item 1). This target never opens the port.
-upload:
-	@echo "upload: not implemented yet"
+# Stop and ask before uploading (AGENTS.md item 1). Needs KIRIS_PORT (or --port); never defaults to a port.
+upload: venv-check
+	$(BIN)/python -m kiris.firmware_build upload
 
 test-hw:
 	@echo "test-hw: not implemented yet"

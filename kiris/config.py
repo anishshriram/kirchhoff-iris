@@ -2,8 +2,8 @@
 
 Real hardware is used only when a serial port is given explicitly
 (`KIRIS_PORT` or `--port`); otherwise every caller gets the fake instrument
-(AGENTS.md, "Fake and real hardware"). The LTspice executable path is local
-to the machine and also comes from here.
+(AGENTS.md, "Fake and real hardware"). The LTspice and arduino-cli paths are local
+to the machine and also come from here.
 """
 
 import os
@@ -37,3 +37,8 @@ def serial_port(environ: Mapping[str, str] | None = None) -> str | None:
 def ltspice_exe(environ: Mapping[str, str] | None = None) -> str | None:
     """Return the LTspice executable from `LTSPICE_EXE`, or None if not configured."""
     return _setting("LTSPICE_EXE", environ)
+
+
+def arduino_cli(environ: Mapping[str, str] | None = None) -> str | None:
+    """Return the arduino-cli executable from `ARDUINO_CLI`, or None to use the IDE's copy."""
+    return _setting("ARDUINO_CLI", environ)
