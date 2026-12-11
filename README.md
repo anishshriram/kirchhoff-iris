@@ -21,14 +21,14 @@ An Iris-flower classifier whose neural-network math is done by resistors and op-
 Design notes, the build log and stage reports are kept outside the repository.
 
 ## Getting started
-Needs Python 3.14 (Homebrew's `/opt/homebrew/bin/python3.14` by default; override with `make setup PYTHON=...`). Every target runs tools from `.venv`. Copy `.env.example` to `.env` for local settings; leaving `KIRIS_PORT` blank selects the simulated instrument.
+Needs Python 3.14 (Homebrew's `/opt/homebrew/bin/python3.14` by default; override with `make setup PYTHON=...`). Every target runs tools from `.venv`. Copy `.env.example` to `.env` for local settings. `KIRIS_PORT` will select the real instrument; left blank, the simulated instrument (not built yet) will be used.
 
 ```sh
 make setup     # create .venv, install the package and activate the git hooks
 make lint      # format check, lint, strict type check
 make test      # unit tests, no hardware required
 make train     # constrained training; writes data/model/weights.json
-make smoke     # whole pipeline against a simulated instrument
+make smoke     # whole pipeline against a simulated instrument (not implemented yet)
 make backup    # copy the local-only files (notes, agent config) to iCloud Drive
 ```
 

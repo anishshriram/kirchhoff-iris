@@ -20,6 +20,7 @@ and Rb. The ref divider has no ID: the model takes the measured V_ref instead.
 """
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -186,3 +187,11 @@ def build(network: Network, masks: Masks) -> tuple[Position, ...]:
         *_inverters("L2", L2_INVERTERS, HIDDEN_NAMES),
         *_neurons("L2", OUTPUT_NAMES, HIDDEN_NAMES, network.w2, network.b2),
     )
+
+
+def on_boards(positions: tuple[Position, ...], boards: Collection[str]) -> tuple[Position, ...]:
+    """Only the positions on the given boards, e.g. ("L1",) while L2 isn't built yet."""
+    unknown = set(boards) - {"L1", "L2"}
+    if unknown:
+        raise ValueError(f"unknown boards {sorted(unknown)}; model boards are L1 and L2")
+    return tuple(p for p in positions if p.board in boards)
