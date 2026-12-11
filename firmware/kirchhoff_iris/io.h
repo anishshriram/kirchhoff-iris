@@ -20,7 +20,8 @@ bool setAllDacsMid();
 
 // One round of Q10's simultaneous conversions: channel k on all three ADS at
 // once, for k = 0..3. codes[chip * 4 + k] gets the raw code. `slowRdy` counts
-// conversions whose RDY pin didn't show completion and had to be polled.
+// conversions whose RDY pin never fell within RDY_TIMEOUT_MS or whose OS bit
+// had to be polled.
 bool measureRound(int16_t codes[N_ADS * N_ADS_CHANNELS], uint16_t &slowRdy);
 
 // The jig (Q7): ADS #3 A0-A2 one after another. codes gets 3 raw codes.

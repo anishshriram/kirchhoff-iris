@@ -48,7 +48,7 @@ The Uno answers plain-text lines at 115200 baud and returns raw ADC codes only; 
 | `PING` | `OK PING` | keep-alive |
 | `VER` | `VER kirchhoff_iris <git hash> <settings>` | firmware version and fixed settings |
 
-Errors reply `ERR <reason>`. With no command for 3 s, every DAC returns to mid-scale and the Uno prints `FAILSAFE`.
+`slow` counts conversions whose ready pin (ALERT/RDY) didn't signal completion in time; it should be 0. Errors reply `ERR <reason>`. With no command for 3 s, every DAC returns to mid-scale and the Uno prints `FAILSAFE`.
 
 ## Results
 _Not yet. The analysis ladder (model levels M1–M5), margin plot and pass/fail will appear here._
