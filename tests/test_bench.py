@@ -310,3 +310,14 @@ def test_slope_needs_points_far_above_the_kink(tmp_path: Path) -> None:
     assert result.slope is None and not result.slope_ok
     assert any("0.2 V above the kink" in w for w in result.warnings)
     assert result.slope_from_margin_pct is not None and result.kink_ok
+
+
+def test_soft_knee_is_kept_out_of_the_off_level(tmp_path: Path) -> None:
+    """DR-20: the knee lifts h just below the kink; the off level is averaged past it."""
+    soft = dataclasses.replace(BENCH, neuron=dataclasses.replace(NEURON, knee_v=0.040))
+    plan = bench.Plan(swept="x1", rounds=10)
+    result = bench_analysis.analyse(
+        *bench_analysis.load(write(soft, plan, tmp_path)), model_of(NEURON), IDENTITY, "id"
+    )
+    assert abs(result.off_diff_mv or 99) < 0.3 and result.off_ok
+    assert (result.off_from_margin_mv or 0) > (result.off_diff_mv or 0) + 0.5

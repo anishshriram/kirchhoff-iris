@@ -114,6 +114,8 @@ def report(result: BenchResult) -> str:
         f"from {MARGIN_V * 1e3:.0f} mV: {_fmt(result.slope_from_margin_pct, '+.3f')}%",
         f"  off level {_fmt(result.off_level_mv, '+.2f')} mV vs Vos {result.model_off_mv:+.2f} mV: "
         f"{_fmt(result.off_diff_mv, '+.2f')} mV (limit {OFF_LIMIT_MV} mV) {ok[result.off_ok]}",
+        f"    (averaged from {MARGIN_V * 1e3:.0f} mV below, before DR-20: "
+        f"{_fmt(result.off_from_margin_mv, '+.2f')} mV)",
         f"  kink {_fmt(result.kink_mv, '+.1f')} mV vs model {result.model_kink_mv:+.1f} mV: "
         f"{_fmt(result.kink_diff_mv, '+.2f')} mV (limit {KINK_LIMIT_MV} mV) {ok[result.kink_ok]}",
         f"  op-amp output when off {_fmt(result.out_off_v, '+.3f')} V "
