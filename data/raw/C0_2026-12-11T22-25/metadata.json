@@ -1,0 +1,23 @@
+{
+  "run_id": "C0_2026-12-11T22-25",
+  "experiment": "C0",
+  "date": "2026-12-11T22:25:44-05:00",
+  "kiris_git": "68dae3656071c777757fa3fb1edfe8db03b4bf46",
+  "firmware_git": "68dae3656071c777757fa3fb1edfe8db03b4bf46",
+  "placement_version": null,
+  "calibration_version": null,
+  "boards_present": [
+    "IO"
+  ],
+  "power": "laptop battery",
+  "adc": {
+    "gain": "GAIN_ONE",
+    "sps": 128,
+    "n_avg": 50
+  },
+  "settle_ms": 5,
+  "notes": "",
+  "firmware_ver": "VER kirchhoff_iris 68dae3656071c777757fa3fb1edfe8db03b4bf46 i2c_hz=100000 gain=1 sps=128 settle_ms=5 failsafe_ms=3000 dac_mux=0,1,4,5,6",
+  "firmware_matches_repo": true,
+  "fake": false
+}
