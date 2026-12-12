@@ -62,7 +62,7 @@ results: venv-check
 # Set KIRIS_BACKUP_DIR in .env to use another folder. Files deleted locally stay in the backup.
 -include .env
 BACKUP_DIR := $(or $(KIRIS_BACKUP_DIR),$(HOME)/Library/Mobile Documents/com~apple~CloudDocs/kirchhoff-iris-backup)
-BACKUP_FILES := $(wildcard docs AGENTS.md CLAUDE.md .claude .githooks .env hardware/bom.md hardware/ltspice/models)
+BACKUP_FILES := $(wildcard docs AGENTS.md CLAUDE.md .claude .githooks .env hardware/bom.md hardware/ltspice/models build/trial-runs)
 
 backup:
 	@mkdir -p "$(BACKUP_DIR)"
