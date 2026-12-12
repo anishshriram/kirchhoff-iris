@@ -10,7 +10,7 @@ residuals. Roadmap 5.2 checks:
   SLOPE_LIMIT_PCT of -Rf / R from the jig;
 - off level: h - ref over the off points against Vos (DR-12), reported;
 - kink: where the fitted on line meets the measured off level, against the
-  model's kink, reported ("a few mV": no number is set yet);
+  model's kink, within KINK_LIMIT_MV;
 - op-amp output when off: OUT_OFF_V below ref.
 
 A reading at the top of the ADC range (code 32767, 4.096 V) is clipped: listed,
@@ -30,6 +30,7 @@ from kiris.rawdata import IncompleteRunError, MeasRun, load_meas_run, read_metad
 
 MARGIN_V = 0.030  # on/off: model V_lin this far from h_off (the real knee is soft)
 SLOPE_LIMIT_PCT = 0.2  # roadmap 5.2
+KINK_LIMIT_MV = 5.0  # roadmap 5.2 "a few mV"; owner, 2026-12-12: 5 mV
 OUT_OFF_V = (-0.6, -0.4)  # roadmap 5.2: op-amp output 0.4-0.6 V below ref when off
 CLIP_CODE = 32767  # GAIN_ONE full scale (Q10)
 PROJECT_RMS_MV = 5.0  # Q1 goal, for context
@@ -76,6 +77,7 @@ class BenchResult:
     kink_mv: float | None
     model_kink_mv: float
     kink_diff_mv: float | None
+    kink_ok: bool
     out_off_v: float | None
     out_off_ok: bool
     rms_mv: float
@@ -197,6 +199,7 @@ def analyse(
         kink_mv=None if kink is None else kink * 1e3,
         model_kink_mv=model_kink * 1e3,
         kink_diff_mv=None if kink is None else (kink - model_kink) * 1e3,
+        kink_ok=kink is not None and abs(kink - model_kink) * 1e3 <= KINK_LIMIT_MV,
         out_off_v=out_off,
         out_off_ok=out_off is not None and OUT_OFF_V[0] <= out_off <= OUT_OFF_V[1],
         rms_mv=_rms(residuals),

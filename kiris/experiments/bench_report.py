@@ -20,6 +20,7 @@ from kiris.convert import IDENTITY, Calibration
 from kiris.experiments import bench_model
 from kiris.experiments.bench import INPUTS
 from kiris.experiments.bench_analysis import (
+    KINK_LIMIT_MV,
     OUT_OFF_V,
     PROJECT_RMS_MV,
     SLOPE_LIMIT_PCT,
@@ -96,7 +97,7 @@ def report(result: BenchResult) -> str:
         f"{ok[result.slope_ok]}",
         f"  off level {_fmt(result.off_level_mv, '+.2f')} mV vs Vos {result.model_off_mv:+.2f} mV",
         f"  kink {_fmt(result.kink_mv, '+.1f')} mV vs model {result.model_kink_mv:+.1f} mV: "
-        f"{_fmt(result.kink_diff_mv, '+.2f')} mV (roadmap: a few mV)",
+        f"{_fmt(result.kink_diff_mv, '+.2f')} mV (limit {KINK_LIMIT_MV} mV) {ok[result.kink_ok]}",
         f"  op-amp output when off {_fmt(result.out_off_v, '+.3f')} V "
         f"(limit {OUT_OFF_V[0]} to {OUT_OFF_V[1]} V) {ok[result.out_off_ok]}",
         f"  residual rms {result.rms_mv:.2f} mV, max {result.max_abs_mv:.2f} mV, "
