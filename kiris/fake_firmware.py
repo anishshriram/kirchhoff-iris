@@ -24,6 +24,7 @@ import numpy as np
 from kiris import circuit, paths, protocol, weights_file
 from kiris import positions as pos
 from kiris.convert import LSB_VOLTS, N_CHANNELS, FloatArray
+from kiris.fake_neuron import BenchNeuron
 
 BOARDS = frozenset({"IO", "L1", "L2", "JIG", "BENCH"})  # AGENTS.md hard rule 5
 START_S = 1.6  # the Uno's bootloader runs before setup() prints READY
@@ -31,6 +32,7 @@ MEAS_ROUND_S = 0.035  # Q10: 4 conversions at 128 SPS plus serial time
 JIG_ROUND_S = 0.026  # 3 conversions on ADS #3
 JIG_CHANNELS = [8, 9, 10]  # Q7: ADS #3 A0-A2 (top, mid, bottom) in the Q10 channel order
 N_DACS = len(protocol.DAC_MUX_CHANNELS)
+DEFAULT_NEURON = BenchNeuron()  # frozen, so one shared default is safe
 
 
 @dataclass(frozen=True)
@@ -53,8 +55,10 @@ class FakeBench:
     error_after_rounds: int | None = None  # inject "ERR ADC read failed"
     seed: int = 0
     # "boards": as built; "e1a": x1-x4 DACs straight to ADS #1 A0-A3 (roadmap 3.5);
-    # "c0": all 12 ADS inputs on the spare DAC (Q11 C0 harness).
-    wiring: Literal["boards", "e1a", "c0"] = "boards"
+    # "c0": all 12 ADS inputs on the spare DAC (Q11 C0 harness); "bench": the BENCH
+    # neuron on D (kiris.fake_neuron, roadmap 5.2 channel map).
+    wiring: Literal["boards", "e1a", "c0", "bench"] = "boards"
+    neuron: BenchNeuron = DEFAULT_NEURON
     dac_gain: tuple[float, ...] = (1.0,) * N_DACS  # per DAC, in DR-11 channel order
     dac_offset_volts: tuple[float, ...] = (0.0,) * N_DACS
     ripple: float = 0.0  # 60 Hz on the USB 5V, as a fraction; DAC outputs follow it (E0)
@@ -67,7 +71,9 @@ class FakeBench:
         if {"JIG", "L2"} <= self.boards:
             raise ValueError("JIG and L2 both use ADS #3 A0-A2 (Q7, Q10)")
         if self.wiring != "boards" and self.boards & {"L1", "L2"}:
-            raise ValueError("the E1a and C0 harnesses replace L1/L2 on the ADS inputs")
+            raise ValueError("the E1a, C0 and BENCH wirings replace L1/L2 on the ADS inputs")
+        if (self.wiring == "bench") != ("BENCH" in self.boards):
+            raise ValueError('BENCH needs wiring="bench", and that wiring needs BENCH')
         if len(self.dac_gain) != N_DACS or len(self.dac_offset_volts) != N_DACS:
             raise ValueError(f"dac_gain and dac_offset_volts need {N_DACS} values")
 
@@ -242,7 +248,7 @@ class FakeFirmware:
         mask = np.zeros(N_CHANNELS)
         if wiring == "c0":
             mask[:] = 1.0
-        if wiring == "e1a":
+        if wiring in ("e1a", "bench"):
             mask[:4] = 1.0
         if wiring != "c0" and "JIG" in self.bench.boards:
             mask[8:10] = 1.0
@@ -264,6 +270,12 @@ class FakeFirmware:
             return np.full(N_CHANNELS, self._dac_volts(protocol.SPARE_MUX_CHANNEL))
         if self.bench.wiring == "e1a":
             volts[:4] = [self._dac_volts(c) for c in protocol.INPUT_MUX_CHANNELS]
+        elif self.bench.wiring == "bench":
+            volts[:4] = [self._dac_volts(c) for c in protocol.INPUT_MUX_CHANNELS]
+            v_ref = self.bench.vcc / 2
+            bench_nodes = self.bench.neuron.nodes(volts[:3] - v_ref)
+            volts[[4, 5, 7, 11]] = [bench_nodes[k] for k in ("h", "div", "out")] + [0.0]
+            volts[[4, 5, 7, 11]] += v_ref
         elif self._model is not None:
             positions, params = self._model
             x = np.array([[self._dac_volts(c) for c in protocol.INPUT_MUX_CHANNELS]]) - params.v_ref
