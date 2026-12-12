@@ -42,3 +42,8 @@ def ltspice_exe(environ: Mapping[str, str] | None = None) -> str | None:
 def arduino_cli(environ: Mapping[str, str] | None = None) -> str | None:
     """Return the arduino-cli executable from `ARDUINO_CLI`, or None to use the IDE's copy."""
     return _setting("ARDUINO_CLI", environ)
+
+
+def ltspice_lib(environ: Mapping[str, str] | None = None) -> str | None:
+    """Return LTspice's library folder (holding sub/ and cmp/) from `LTSPICE_LIB`, or None."""
+    return _setting("LTSPICE_LIB", environ)

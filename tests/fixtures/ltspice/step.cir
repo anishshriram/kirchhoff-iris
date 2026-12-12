@@ -1,0 +1,15 @@
+* step proto
+.lib "lib/sub/UniversalOpAmp2.lib"
+.lib "lib/cmp/standard.dio"
+.options numdgt=15 plotwinsize=0
+V5v vcc 0 5
+Rdiv_top vcc div 10000
+Rdiv_bot div 0 10000
+Cdiv div 0 1e-05
+Xref div ref vcc 0 ref level2 Avol=398000 GBW=1e+06 Slew=600000 ilimit=0.023 rail=0.025 Vos=0 Rin=1e+13
+Bin_x1 x1 0 V=V(ref)+(table(n,1,0.1,2,-0.2,3,0.3))
+Rl x1 0 10000
+.param n=1
+.step param n 1 3 1
+.op
+.end

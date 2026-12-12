@@ -43,7 +43,7 @@ ignore_missing_imports = true
 
 # pyserial ships no type information; kiris.instrument keeps the port behind a typed wrapper.
 [[tool.mypy.overrides]]
-module = ["serial", "serial.*"]
+module = ["serial", "serial.*", "spicelib", "spicelib.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
@@ -52,4 +52,5 @@ testpaths = ["tests"]
 pythonpath = ["."]
 markers = [
     "hardware: needs the real Uno and boards; skipped unless pytest runs with --hardware (make test-hw, owner present)",
+    "ltspice: runs LTspice; skipped unless LTSPICE_EXE and LTSPICE_LIB are set",
 ]

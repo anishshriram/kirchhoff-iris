@@ -1,0 +1,13 @@
+* C1 follower, trimmed Vos
+.lib "lib/sub/UniversalOpAmp2.lib"
+.lib "lib/cmp/standard.dio"
+.options numdgt=15 plotwinsize=0
+V5v vcc 0 5
+Rdiv_top vcc div 10000
+Rdiv_bot div 0 10000
+Cdiv div 0 1e-05
+Xref div ref vcc 0 ref level2 Avol=398000 GBW=1e+06 Slew=600000 ilimit=0.023 rail=0.025 Vos=0 Rin=1e+13
+Xdut ref dut_n vcc 0 dut_o level2 Avol=398000 GBW=1e+06 Slew=600000 ilimit=0.023 rail=0.025 Vos=0.00332276007 Rin=1e+13
+Rdut_rf dut_o dut_n 10000
+.op
+.end
