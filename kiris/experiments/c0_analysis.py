@@ -10,6 +10,9 @@ up-down difference.
 Roadmap checks (owner, 2026-12-11):
 - residuals: the largest |residual| at any point, per channel, <= RESIDUAL_LIMIT_MV;
 - chips: the spread of the three chips' mean gains <= CHIP_GAIN_LIMIT_PCT.
+DR-17 (owner, 2026-12-11): if only the chip check fails, the run still passes when ADS #2
+and #3 agree within CHIP_GAIN_LIMIT_PCT and every chip's mean gain is within
+STABILITY_LIMIT_PCT of the previous complete C0 run (kiris.experiments.c0_rule).
 Settle takes are recorded but never fitted (owner, 2026-12-11); their shift is reported.
 The two holds (MEAS, JIG) are a diagnostic: noise per channel, and the tone frequency
 that fits both round periods.
@@ -24,6 +27,12 @@ import numpy as np
 from kiris import runs
 from kiris.convert import CHANNEL_NAMES, LSB_VOLTS, N_CHANNELS, REF_INDEX, FloatArray, IntArray
 from kiris.experiments.c0 import Plan
+from kiris.experiments.c0_rule import (
+    CHIP_GAIN_LIMIT_PCT,
+    STABILITY_LIMIT_PCT,
+    ChipRule,
+    chip_rule,
+)
 from kiris.rawdata import (
     IncompleteRunError,
     JigRun,
@@ -34,7 +43,6 @@ from kiris.rawdata import (
 )
 
 RESIDUAL_LIMIT_MV = 0.25
-CHIP_GAIN_LIMIT_PCT = 0.15
 CHIPS = ((0, 1, 2, 3), (4, 5, 6, 7), (8, 9, 10, 11))  # Q10: ADS #1, #2, #3
 JIG_NAMES = ("y1", "y2", "y3")  # JIG reads ADS #3 A0-A2 (Q7)
 GAIN_SANITY = (0.98, 1.02)  # outside this, the channel is probably not on the harness
@@ -71,7 +79,8 @@ class C0Result:
     chip_gain: list[float]
     chip_spread_pct: float
     within_chip_spread_pct: list[float]
-    chip_pass: bool
+    chip_pass: bool  # the roadmap check alone
+    chip_rule: ChipRule
     passed: bool
     settle_shift_mv: list[float]  # settle take minus fitted take, k - A3
     holds: list[HoldCheck]
@@ -158,8 +167,16 @@ def _clipped(take: IntArray) -> bool:
     return bool((take <= CLIP[0]).any() or (take >= CLIP[1]).any())
 
 
-def analyse(meas: MeasRun, jig: JigRun, plan: Plan) -> C0Result:
-    """Fit all 12 channels against A3 and run the checks."""
+def analyse(
+    meas: MeasRun,
+    jig: JigRun,
+    plan: Plan,
+    reference: tuple[str, list[float]] | None = None,
+) -> C0Result:
+    """Fit all 12 channels against A3 and run the checks.
+
+    `reference` is the previous complete C0 run's ID and chip gains, for DR-17.
+    """
     if len(meas.takes) < plan.hold_take or not jig.takes:
         raise IncompleteRunError(f"{meas.meta['run_id']}: incomplete C0 run")
     settle = meas.takes[0 : plan.hold_take - 1 : 2]
@@ -180,6 +197,7 @@ def analyse(meas: MeasRun, jig: JigRun, plan: Plan) -> C0Result:
     chip, between, within = chip_spreads(gain)
     residual_pass = [bool(v <= RESIDUAL_LIMIT_MV) for v in max_res]
     chip_pass = between <= CHIP_GAIN_LIMIT_PCT
+    rule = chip_rule(chip, reference)
     for k in np.flatnonzero((gain < GAIN_SANITY[0]) | (gain > GAIN_SANITY[1])):
         warnings.append(f"{CHANNEL_NAMES[k]}: gain {gain[k]:.4f}, is it on the harness?")
     holds = [
@@ -205,7 +223,8 @@ def analyse(meas: MeasRun, jig: JigRun, plan: Plan) -> C0Result:
         chip_spread_pct=between,
         within_chip_spread_pct=within,
         chip_pass=chip_pass,
-        passed=all(residual_pass) and chip_pass and not warnings_block(warnings),
+        chip_rule=rule,
+        passed=all(residual_pass) and rule.rule is not None and not warnings_block(warnings),
         settle_shift_mv=[float(v) for v in (settle_rel - rel).mean(axis=0)],
         holds=holds,
         tone_hz=tone_candidates(observed),
@@ -235,9 +254,14 @@ def calibration_doc(result: C0Result, kiris_git: str, created: str) -> dict[str,
         "rms_residual_mv": result.rms_residual_mv,
         "chip_gain": result.chip_gain,
         "chip_spread_pct": result.chip_spread_pct,
+        "chip_rule": result.chip_rule.rule,
+        "other_chips_spread_pct": result.chip_rule.others_spread_pct,
+        "reference_run": result.chip_rule.reference_run,
+        "chip_gain_change_pct": result.chip_rule.change_pct,
         "criteria": {
             "max_residual_mv": RESIDUAL_LIMIT_MV,
             "chip_gain_spread_pct": CHIP_GAIN_LIMIT_PCT,
+            "dr17_stability_pct": STABILITY_LIMIT_PCT,
         },
         "passed": result.passed,
     }

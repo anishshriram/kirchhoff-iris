@@ -185,3 +185,62 @@ def test_run_command_writes_a_fake_run(tmp_path: Path) -> None:
     (folder,) = tmp_path.iterdir()
     assert folder.name.startswith("C0_")
     assert json.loads((folder / "metadata.json").read_text())["fake"] is True
+
+
+ADS1_HIGH = (1.003,) * 4 + (1.0,) * 8  # ADS #1 reads 0.3% high, as on the bench (DR-17)
+
+
+def two_runs(root: Path, second: tuple[float, ...] = ADS1_HIGH) -> Path:
+    """A first and a second real-looking C0 run in one folder; returns the second."""
+    write(dataclasses.replace(QUIET, adc_gain=ADS1_HIGH), SMALL, root, fake=False)
+    return write(dataclasses.replace(QUIET, adc_gain=second, seed=1), SMALL, root, fake=False)
+
+
+def test_dr17_passes_a_stable_ads1_gain(tmp_path: Path) -> None:
+    second = two_runs(tmp_path)
+    result = c0_report.run(second, tmp_path / "results")
+    assert not result.chip_pass and result.chip_spread_pct > 0.15
+    assert result.chip_rule.rule == "DR-17" and result.passed
+    assert result.chip_rule.reference_run not in (None, second.name)
+    assert result.chip_rule.change_pct is not None
+    assert max(abs(c) for c in result.chip_rule.change_pct) < c0_analysis.STABILITY_LIMIT_PCT
+    assert "DR-17" in c0_report.report(result)
+
+
+def test_dr17_needs_a_previous_run(tmp_path: Path) -> None:
+    only = write(dataclasses.replace(QUIET, adc_gain=ADS1_HIGH), SMALL, tmp_path, fake=False)
+    result = c0_report.run(only, tmp_path / "results")
+    assert result.chip_rule.rule is None and not result.passed
+    assert "second run" in result.chip_rule.reason
+
+
+def test_dr17_fails_when_a_chip_gain_moved(tmp_path: Path) -> None:
+    moved = (1.003,) * 4 + (1.0003,) * 4 + (1.0,) * 4  # ADS #2 moves 0.03%
+    result = c0_report.run(two_runs(tmp_path, moved), tmp_path / "results")
+    assert result.chip_rule.rule is None and not result.passed
+    assert "moved" in result.chip_rule.reason
+
+
+def test_dr17_still_holds_ads2_and_ads3_to_the_limit(tmp_path: Path) -> None:
+    both = (1.003,) * 4 + (1.002,) * 4 + (1.0,) * 4  # ADS #2 vs #3 0.2%
+    write(dataclasses.replace(QUIET, adc_gain=both), SMALL, tmp_path, fake=False)
+    second = write(dataclasses.replace(QUIET, adc_gain=both, seed=1), SMALL, tmp_path, fake=False)
+    result = c0_report.run(second, tmp_path / "results")
+    assert result.chip_rule.rule is None and "ADS #2 and #3" in result.chip_rule.reason
+
+
+def test_dr17_ignores_fake_and_stopped_runs(tmp_path: Path) -> None:
+    write(dataclasses.replace(QUIET, adc_gain=ADS1_HIGH), SMALL, tmp_path)  # fake
+    write(dataclasses.replace(QUIET, error_after_rounds=30), SMALL, tmp_path, fake=False)
+    real = write(dataclasses.replace(QUIET, adc_gain=ADS1_HIGH), SMALL, tmp_path, fake=False)
+    assert c0_report.reference_for(real) is None
+
+
+def test_fit_command_records_the_dr17_rule(tmp_path: Path) -> None:
+    second = two_runs(tmp_path / "raw")
+    cal_dir = tmp_path / "cal"
+    assert c0.main(["fit", str(second), "--dir", str(cal_dir)]) == 0
+    doc = json.loads((cal_dir / f"{second.name}.json").read_text())
+    assert doc["chip_rule"] == "DR-17" and doc["reference_run"] is not None
+    assert doc["criteria"]["dr17_stability_pct"] == 0.02
+    assert len(doc["chip_gain_change_pct"]) == 3

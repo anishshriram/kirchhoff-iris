@@ -25,7 +25,7 @@ class CalibrationError(ValueError):
     """A calibration file is missing, malformed, or would be overwritten."""
 
 
-def _order(path: Path) -> tuple[str, int]:
+def run_order(path: Path) -> tuple[str, int]:
     """Run IDs sort by time; a same-minute `-2` suffix comes after its base (kiris.runs)."""
     match = _STEM.match(path.stem)
     if match is None:
@@ -37,7 +37,7 @@ def c0_files(directory: Path = C0_DIR) -> list[Path]:
     """Every C0 calibration file, oldest first."""
     if not directory.is_dir():
         return []
-    return sorted(directory.glob("C0_*.json"), key=_order)
+    return sorted(directory.glob("C0_*.json"), key=run_order)
 
 
 def validate(doc: Mapping[str, object]) -> list[str]:
@@ -94,7 +94,7 @@ def save(doc: Mapping[str, object], directory: Path = C0_DIR) -> Path:
     if errors:
         raise CalibrationError("; ".join(errors))
     path = directory / f"{doc['run_id']}.json"
-    _order(path)
+    run_order(path)
     directory.mkdir(parents=True, exist_ok=True)
     try:
         with path.open("x") as handle:  # exclusive create: never overwrite
