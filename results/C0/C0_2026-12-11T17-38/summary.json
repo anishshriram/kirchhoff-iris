@@ -504,6 +504,13 @@
     0.08297207095984138
   ],
   "chip_pass": false,
+  "chip_rule": {
+    "rule": null,
+    "others_spread_pct": 0.016313449266474322,
+    "reference_run": null,
+    "change_pct": null,
+    "reason": "DR-17 needs a previous complete C0 run; take a second run"
+  },
   "passed": false,
   "settle_shift_mv": [
     -0.4847222222222089,
