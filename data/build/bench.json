@@ -14,5 +14,32 @@
   "superseded": {
     "Parts_2026-12-12T13-16": "BENCH.h1.rf measured warm (handled with fingers); its notes wrongly say by the leads with a 3 min wait",
     "Parts_2026-12-12T13-20": "BENCH.h1.rf measured warm (handled with fingers); its notes wrongly say by the leads with a 3 min wait"
+  },
+  "sweeps": {
+    "about": "BENCH sweep runs in data/raw by role (owner, 2026-12-12)",
+    "5.2 set": [
+      "BENCH_2026-12-12T15-51",
+      "BENCH_2026-12-12T15-54",
+      "BENCH_2026-12-12T15-57"
+    ],
+    "ADS #2 A2 on D ground": [
+      "BENCH_2026-12-12T15-13",
+      "BENCH_2026-12-12T15-16",
+      "BENCH_2026-12-12T15-19"
+    ],
+    "noisy (D ground noise)": [
+      "BENCH_2026-12-12T14-31",
+      "BENCH_2026-12-12T14-35",
+      "BENCH_2026-12-12T14-38",
+      "BENCH_2026-12-12T14-46"
+    ],
+    "x2 unseated (reference)": [
+      "BENCH_2026-12-12T14-15",
+      "BENCH_2026-12-12T14-23"
+    ],
+    "not used": {
+      "BENCH_2026-12-12T14-10": "D ground wire touched during the opening hold (ref sd 26 mV)",
+      "BENCH_2026-12-12T14-20": "x2 sweep with x2 unseated"
+    }
   }
 }
