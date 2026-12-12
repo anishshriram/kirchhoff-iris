@@ -145,12 +145,22 @@ def write_tables(bench: BenchResults, l1: L1Results, checks: list[Check], out: P
     )
     _write_csv(
         out / "sweep_points.csv",
-        ["run_id", "v_lin_minus_h_off_mv", "meas_minus_model_mv", "meas_minus_sim_mv"],
         [
-            [s.run_id, v * 1e3, a, b]
+            "run_id",
+            "v_lin_minus_h_off_mv",
+            "meas_minus_model_mv",
+            "meas_minus_sim_mv",
+            "out_meas_minus_sim_mv",
+        ],
+        [
+            [s.run_id, v * 1e3, a, b, o]
             for s in bench.sweeps
-            for v, a, b in zip(
-                s.points_v_lin, s.meas_minus_model_mv, s.meas_minus_sim_mv, strict=True
+            for v, a, b, o in zip(
+                s.points_v_lin,
+                s.meas_minus_model_mv,
+                s.meas_minus_sim_mv,
+                s.out_meas_minus_sim_mv,
+                strict=True,
             )
         ],
     )
@@ -158,7 +168,7 @@ def write_tables(bench: BenchResults, l1: L1Results, checks: list[Check], out: P
 
 def plot(bench: BenchResults, l1: L1Results, out: Path) -> None:
     """Figures: the knee against the simulation and tones, and the L1 step recovery."""
-    fig, (top, low) = plt.subplots(2, 1, figsize=(8, 8))
+    fig, (top, mid, low) = plt.subplots(3, 1, figsize=(8, 11))
     for s in bench.sweeps:
         top.plot(s.points_v_lin * 1e3, s.meas_minus_sim_mv, ".", ms=3, label=f"{s.run_id} measured")
     for t in bench.tones:
@@ -172,6 +182,14 @@ def plot(bench: BenchResults, l1: L1Results, out: Path) -> None:
     top.set_title("BENCH: the measured knee against the DC simulation and tone rectification")
     top.legend(fontsize=7)
     top.grid(alpha=0.3)
+    for s in bench.sweeps:
+        mid.plot(s.points_v_lin * 1e3, s.out_meas_minus_sim_mv, ".", ms=3, label=s.run_id)
+    mid.set_xlim(-150, 200)
+    mid.set_xlabel("model V_lin - h_off (mV)")
+    mid.set_ylabel("op-amp output, measured - simulated (mV)")
+    mid.set_title("BENCH: the op-amp output pin near the kink")
+    mid.legend(fontsize=7)
+    mid.grid(alpha=0.3)
     r = l1.recovery
     t_ms = r.t * 1e3
     for n, trace in r.traces.items():

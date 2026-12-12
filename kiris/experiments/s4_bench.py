@@ -87,6 +87,8 @@ class Sweep:
     meas_minus_model_mv: FloatArray = field(default_factory=lambda: np.zeros(0))
     meas_minus_sim_mv: FloatArray = field(default_factory=lambda: np.zeros(0))
     sim_minus_model_mv: FloatArray = field(default_factory=lambda: np.zeros(0))
+    # the op-amp output pin, measured minus simulated (NaN where the ADC clipped)
+    out_meas_minus_sim_mv: FloatArray = field(default_factory=lambda: np.zeros(0))
 
 
 def five_two_set(path: Path = bench_model.BENCH_FILE) -> list[str]:
@@ -120,6 +122,8 @@ def sweep(
     off = model_v < model.h_off - bench_analysis.MARGIN_V
     slope = float(np.polyfit(xs[far], h[far], 1)[0])
     sim_at = np.interp(x_eff, xs, h)
+    out_at = np.interp(x_eff, xs, out)
+    meas_out = np.array([np.nan if p.out is None else p.out for p in pts])
     meas = np.array([p.h for p in pts])
     outs = [p.out for p in pts if p.region == "off" and p.out is not None]
     return Sweep(
@@ -139,6 +143,7 @@ def sweep(
         meas_minus_model_mv=np.array([p.residual_mv for p in pts]),
         meas_minus_sim_mv=(meas - sim_at) * 1e3,
         sim_minus_model_mv=(sim_at - np.array([p.model_h for p in pts])) * 1e3,
+        out_meas_minus_sim_mv=(meas_out - out_at) * 1e3,
     )
 
 
