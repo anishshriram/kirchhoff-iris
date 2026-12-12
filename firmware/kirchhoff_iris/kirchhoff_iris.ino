@@ -116,9 +116,9 @@ void printCodes(char tag, const int16_t *codes, uint8_t count) {
     Serial.print(codes[i]);
   }
   Serial.println();
-  // Q10, C0 (2026-12-11): a MEAS line (~75 bytes) overflows the 64-byte TX buffer, so
-  // without this wait it kept sending during the next round's first conversion and the
-  // USB traffic dipped the 5 V: every A0 read 0.08% low. Finish the line first.
+  // Q10: a MEAS line (~75 bytes) overflows the 64-byte TX buffer; finish sending it so
+  // no serial traffic overlaps the next round's conversions. (This did not cure the A0
+  // slot reading 0.08% low, so serial traffic is not that dip's cause; C0 absorbs it.)
   Serial.flush();
 }
 

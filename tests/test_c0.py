@@ -244,3 +244,9 @@ def test_fit_command_records_the_dr17_rule(tmp_path: Path) -> None:
     assert doc["chip_rule"] == "DR-17" and doc["reference_run"] is not None
     assert doc["criteria"]["dr17_stability_pct"] == 0.02
     assert len(doc["chip_gain_change_pct"]) == 3
+
+
+def test_real_uno_needs_boards(capsys: pytest.CaptureFixture[str]) -> None:
+    """Run 22-25 recorded only IO because --boards defaulted; the real Uno now needs it."""
+    assert c0.main(["run", "--power", "charger", "--port", "/dev/none"]) == 2
+    assert "--boards is required" in capsys.readouterr().err

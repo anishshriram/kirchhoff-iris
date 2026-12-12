@@ -119,7 +119,9 @@ def _block_rms(x: FloatArray, n: int) -> float:
 
 def mains_check(hold: IntArray, times_s: FloatArray) -> MainsCheck:
     """Noise, spectrum peaks and averaging on the hold take (x1-x4 = columns 0-3)."""
-    period = float(np.mean(np.diff(times_s)))
+    # The median gap: the mean is just (last - first) / (n - 1), so one late first
+    # line (63 ms in 14-59) skews the period and every alias position.
+    period = float(np.median(np.diff(times_s)))
     volts = hold[:, :4].astype(np.float64) * LSB_VOLTS
     residual = volts - volts.mean(axis=0)
     power = np.abs(np.fft.rfft(residual, axis=0)) ** 2

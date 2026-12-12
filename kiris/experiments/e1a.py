@@ -118,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--power", choices=runs.POWER, help="required on the real Uno")
     parser.add_argument("--notes", default="")
     parser.add_argument(
-        "--boards", nargs="+", choices=runs.BOARDS, default=["IO", "JIG"], help="boards present"
+        "--boards", nargs="+", choices=runs.BOARDS, help="boards present (required on the real Uno)"
     )
     parser.add_argument("--port", help="serial port (else KIRIS_PORT; neither: the fake)")
     parser.add_argument("--out", type=Path, help="parent folder (default data/raw/)")
@@ -127,6 +127,9 @@ def main(argv: list[str] | None = None) -> int:
     port = args.port or config.serial_port()
     if port and args.power is None:
         print("e1a: --power is required on the real Uno", file=sys.stderr)
+        return 2
+    if port and args.boards is None:
+        print("e1a: --boards is required on the real Uno", file=sys.stderr)
         return 2
     when = local_now()
     steps = Plan()
@@ -140,7 +143,7 @@ def main(argv: list[str] | None = None) -> int:
         experiment=EXPERIMENT,
         when=when,
         version=version,
-        boards=args.boards,
+        boards=args.boards or ["IO", "JIG"],
         power=args.power if port else runs.FAKE_POWER,
         n_avg=ROUNDS,
         notes=(args.notes + (f" [{stopped}]" if stopped else "")).strip(),

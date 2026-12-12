@@ -9,10 +9,11 @@ residuals. Roadmap 5.2 checks:
 - slope: a line fit of h against the swept input over the points whose model V_lin
   is at least SLOPE_FIT_FROM_V above h_off (DR-18: away from the soft knee), within
   SLOPE_LIMIT_PCT of -Rf / R from the jig;
-- off level: h - ref over the off points, within OFF_LIMIT_MV of Vos (DR-12);
-- kink: where a line fitted to the on points meets the measured off level,
+- off level: h - ref over the points whose model V_lin is at least OFF_FROM_V below
+  h_off (DR-20: away from the knee), within OFF_LIMIT_MV of Vos (DR-12);
+- kink: where a line fitted to the on points meets the mean of every off point,
   against the model's kink, within KINK_LIMIT_MV;
-- op-amp output when off: OUT_OFF_V below ref.
+- op-amp output when off: OUT_OFF_V below ref, over the same points.
 
 The knee (owner, 2026-12-12: reported, not modelled) is the measured rounding of
 the kink: the largest residual within KNEE_WINDOW_V of it, where that lies, and
@@ -39,6 +40,7 @@ MARGIN_V = 0.030  # on/off: model V_lin this far from h_off (the real knee is so
 SLOPE_LIMIT_PCT = 0.2  # roadmap 5.2
 KINK_LIMIT_MV = 5.0  # roadmap 5.2 "a few mV"; owner, 2026-12-12: 5 mV
 SLOPE_FIT_FROM_V = 0.2  # DR-18: the slope is fitted at least this far above the kink
+OFF_FROM_V = 0.2  # DR-20: the off level is averaged at least this far below the kink
 OFF_LIMIT_MV = 1.0  # roadmap 5.2 "off state h = ref + Vos"; owner, 2026-12-12: 1 mV
 KNEE_WINDOW_V = 0.1
 KNEE_THRESHOLD_MV = 1.0
@@ -118,6 +120,7 @@ class BenchResult:
     slope_error_pct: float | None
     slope_ok: bool
     slope_from_margin_pct: float | None  # the fit from MARGIN_V, before DR-18
+    off_from_margin_mv: float | None  # off level over every off point, before DR-20
     off_level_mv: float | None
     model_off_mv: float
     off_diff_mv: float | None
@@ -209,16 +212,19 @@ def analyse(
     if fit is None:
         warnings.append(f"only {len(far)} points {SLOPE_FIT_FROM_V} V above the kink: no slope")
     slope = None if fit is None else fit[0]
-    off_level = float(np.mean([p.h for p in off])) if off else None
-    if not off:
-        warnings.append("no off points")
-    outs = [p.out for p in off if p.out is not None]
+    off_far = [p for p in off if model.h_off - p.model_v_lin >= OFF_FROM_V]
+    off_level = float(np.mean([p.h for p in off_far])) if off_far else None
+    if not off_far:
+        warnings.append(f"no points {OFF_FROM_V} V below the kink: no off level")
+    near_off = float(np.mean([p.h for p in off])) if off else None
+    outs = [p.out for p in off_far if p.out is not None]
     out_off = float(np.mean(outs)) if outs else None
     others = np.mean([p.x for p in pts], axis=0) if pts else np.zeros(3)
     model_kink = model.kink(k, others)
     kink = None
-    if line is not None and off_level is not None:
-        kink = (off_level - line[1]) / line[0]
+    if line is not None and near_off is not None:
+        # DR-18 item 4: the kink is unchanged, so it still meets the off level from MARGIN_V
+        kink = (near_off - line[1]) / line[0]
     residuals = np.array([p.residual_mv for p in usable])
     on_off = np.array([p.residual_mv for p in on + off])
     model_slope = model.slope(k)
@@ -251,6 +257,7 @@ def analyse(
         slope_error_pct=slope_error,
         slope_ok=slope_error is not None and abs(slope_error) <= SLOPE_LIMIT_PCT,
         slope_from_margin_pct=None if line is None else (line[0] / model_slope - 1) * 100,
+        off_from_margin_mv=None if near_off is None else (near_off - model.h_off) * 1e3,
         off_level_mv=None if off_level is None else off_level * 1e3,
         model_off_mv=model.h_off * 1e3,
         off_diff_mv=off_diff,
