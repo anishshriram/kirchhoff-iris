@@ -1,15 +1,16 @@
 """`make results`: regenerate every result from `data/raw/` (Q15).
 
-Each run folder is dispatched on its metadata's experiment. E0, E1a and C0 so far;
-later experiments add their analysis here. Fake runs never reach data/raw/
-(kiris.runs), so everything found is real data.
+Each run folder is dispatched on its metadata's experiment: E0, E1a, C0 and BENCH so
+far; later experiments add their analysis here. Parts and C1 runs are inputs to the
+BENCH model (data/build/bench.json) and are listed, not analysed on their own. Fake
+runs never reach data/raw/ (kiris.runs), so everything found is real data.
 """
 
 import sys
 from pathlib import Path
 
 from kiris import paths
-from kiris.experiments import c0_report, e0, e1a_report
+from kiris.experiments import bench_model, bench_report, c0_report, e0, e1a_report
 from kiris.rawdata import IncompleteRunError, load_jig_run, read_metadata
 
 
@@ -33,6 +34,12 @@ def main(raw: Path = paths.RAW_DIR, out: Path = paths.RESULTS_DIR) -> int:
                 note = c0_report.check_calibration(c0_result)
                 if note:
                     print(note)
+                continue
+            if experiment == "BENCH":
+                print(bench_report.report(bench_report.run(folder, out / "BENCH")))
+                continue
+            if experiment in ("Parts", "C1"):
+                print(f"results: {folder.name}: {bench_model.role_of(folder.name)}")
                 continue
             if experiment != "E0":
                 print(f"results: {folder.name}: no analysis for {experiment} yet")
