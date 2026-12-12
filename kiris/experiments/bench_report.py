@@ -20,9 +20,14 @@ from kiris.convert import IDENTITY, Calibration
 from kiris.experiments import bench_model
 from kiris.experiments.bench import INPUTS
 from kiris.experiments.bench_analysis import (
+    FAR_V,
     KINK_LIMIT_MV,
+    KNEE_THRESHOLD_MV,
+    MARGIN_V,
+    OFF_LIMIT_MV,
     OUT_OFF_V,
     PROJECT_RMS_MV,
+    SLOPE_FIT_FROM_V,
     SLOPE_LIMIT_PCT,
     BenchResult,
     analyse,
@@ -86,6 +91,17 @@ def _fmt(value: float | None, spec: str) -> str:
     return "n/a" if value is None else format(value, spec)
 
 
+def _knee_line(result: BenchResult) -> str:
+    k = result.knee
+    if k is None:
+        return "  knee: no points near the kink"
+    return (
+        f"  knee (reported, not modelled; unexplained, for S4): peak {k.peak_mv:+.2f} mV at "
+        f"V_lin - h_off {k.at_mv:+.1f} mV; residual above {KNEE_THRESHOLD_MV} mV from "
+        f"{k.from_mv:+.0f} to {k.to_mv:+.0f} mV"
+    )
+
+
 def report(result: BenchResult) -> str:
     """The console summary."""
     ok = {True: "ok", False: "NOT ok"}
@@ -93,15 +109,20 @@ def report(result: BenchResult) -> str:
         f"BENCH {result.run_id}: sweep {result.swept}, calibration {result.calibration}, "
         f"Vos {result.model_off_mv:+.2f} mV ({result.model['vos_run']})",
         f"  slope {_fmt(result.slope, '.5f')} vs model {result.model_slope:.5f}: "
-        f"{_fmt(result.slope_error_pct, '+.3f')}% (limit {SLOPE_LIMIT_PCT}%) "
-        f"{ok[result.slope_ok]}",
-        f"  off level {_fmt(result.off_level_mv, '+.2f')} mV vs Vos {result.model_off_mv:+.2f} mV",
+        f"{_fmt(result.slope_error_pct, '+.3f')}% (limit {SLOPE_LIMIT_PCT}%, fitted from "
+        f"{SLOPE_FIT_FROM_V} V above the kink, DR-18) {ok[result.slope_ok]}; "
+        f"from {MARGIN_V * 1e3:.0f} mV: {_fmt(result.slope_from_margin_pct, '+.3f')}%",
+        f"  off level {_fmt(result.off_level_mv, '+.2f')} mV vs Vos {result.model_off_mv:+.2f} mV: "
+        f"{_fmt(result.off_diff_mv, '+.2f')} mV (limit {OFF_LIMIT_MV} mV) {ok[result.off_ok]}",
         f"  kink {_fmt(result.kink_mv, '+.1f')} mV vs model {result.model_kink_mv:+.1f} mV: "
         f"{_fmt(result.kink_diff_mv, '+.2f')} mV (limit {KINK_LIMIT_MV} mV) {ok[result.kink_ok]}",
         f"  op-amp output when off {_fmt(result.out_off_v, '+.3f')} V "
         f"(limit {OUT_OFF_V[0]} to {OUT_OFF_V[1]} V) {ok[result.out_off_ok]}",
         f"  residual rms {result.rms_mv:.2f} mV, max {result.max_abs_mv:.2f} mV, "
-        f"on and off only {result.rms_on_off_mv:.2f} mV (project goal {PROJECT_RMS_MV} mV)",
+        f"on and off only {result.rms_on_off_mv:.2f} mV (project goal {PROJECT_RMS_MV} mV); "
+        f"within {FAR_V} V of the kink {result.rms_near_mv:.2f}, beyond it on "
+        f"{result.rms_far_on_mv:.2f} and off {result.rms_far_off_mv:.2f} mV",
+        _knee_line(result),
         f"  up-down max {_fmt(result.up_down_max_mv, '.2f')} mV; hold sd "
         + ", ".join(f"{k} {v:.2f}" for k, v in result.hold_sd_mv.items())
         + f" mV; slow {result.slow}",
