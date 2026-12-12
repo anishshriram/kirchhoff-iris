@@ -20,7 +20,7 @@ from kiris.rawdata import IncompleteRunError
 
 NEURON = BenchNeuron(rf=10_022.0, weights=(9_960.0, 10_000.0, 10_009.0), vos=3.3e-3)
 BENCH = FakeBench(boards=frozenset({"IO", "JIG", "BENCH"}), wiring="bench", neuron=NEURON)
-SMALL = bench.Plan(swept="x1", coarse=(1240, 2890, 150), fine=(1980, 2060, 10), rounds=10)
+SMALL = bench.Plan(swept="x1", coarse=(1240, 2890, 50), fine=(1980, 2060, 10), rounds=10)
 GOLD = 9_965.0
 
 
@@ -107,6 +107,10 @@ def test_fake_neuron_is_recovered(tmp_path: Path, swept: str) -> None:
     assert abs(result.kink_diff_mv or 99) < 1.0 and result.kink_ok
     assert result.out_off_ok
     assert result.rms_mv < 1.0 and not result.clipped and not result.warnings
+    assert result.off_ok and abs(result.off_diff_mv or 99) < 0.3
+    assert (
+        result.knee is not None and result.knee.peak_mv < 2.5
+    )  # sharp kink: the largest noise value
 
 
 def test_model_finds_a_wrong_part(tmp_path: Path) -> None:
@@ -273,3 +277,36 @@ def test_kink_outside_the_limit_fails(tmp_path: Path) -> None:
     folder = write(built, SMALL, tmp_path)
     result = bench_analysis.analyse(*bench_analysis.load(folder), model_of(NEURON), IDENTITY, "id")
     assert (result.kink_diff_mv or 0) > bench_analysis.KINK_LIMIT_MV and not result.kink_ok
+
+
+def test_soft_knee_is_reported_and_kept_out_of_the_slope(tmp_path: Path) -> None:
+    """DR-18: a rounded kink biases a fit that starts 30 mV above it, not one from 0.2 V."""
+    soft = dataclasses.replace(BENCH, neuron=dataclasses.replace(NEURON, knee_v=0.020))
+    plan = bench.Plan(swept="x1", rounds=10)
+    result = bench_analysis.analyse(
+        *bench_analysis.load(write(soft, plan, tmp_path)), model_of(NEURON), IDENTITY, "id"
+    )
+    assert abs(result.slope_error_pct or 1) < 0.05 and result.slope_ok
+    assert (result.slope_from_margin_pct or 0) < -0.05  # the old fit range sees the knee
+    knee = result.knee
+    assert knee is not None
+    assert knee.peak_mv == pytest.approx(0.020e3 * np.log(2), abs=1.5)  # softplus at 0
+    assert knee.from_mv < 0 < knee.to_mv and abs(knee.at_mv) < 10
+    assert result.rms_near_mv > result.rms_far_on_mv
+    assert result.off_ok
+
+
+def test_off_level_outside_the_limit_fails(tmp_path: Path) -> None:
+    """The model's Vos 2 mV above the circuit's: the off level misses by about 2 mV."""
+    folder = write(BENCH, SMALL, tmp_path)
+    wrong = model_of(dataclasses.replace(NEURON, vos=NEURON.vos + 2e-3))
+    result = bench_analysis.analyse(*bench_analysis.load(folder), wrong, IDENTITY, "id")
+    assert result.off_diff_mv == pytest.approx(-2.0, abs=0.3) and not result.off_ok
+
+
+def test_slope_needs_points_far_above_the_kink(tmp_path: Path) -> None:
+    plan = bench.Plan(swept="x1", coarse=(1900, 2200, 20), fine=(2000, 2060, 10), rounds=10)
+    result = analysed(BENCH, plan, tmp_path)
+    assert result.slope is None and not result.slope_ok
+    assert any("0.2 V above the kink" in w for w in result.warnings)
+    assert result.slope_from_margin_pct is not None and result.kink_ok

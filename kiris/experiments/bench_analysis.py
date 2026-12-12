@@ -6,17 +6,24 @@ is fitted to the sweep (Q11). Points whose model V_lin is more than MARGIN_V fro
 h_off are "on" or "off"; those in between are near the kink and only enter the
 residuals. Roadmap 5.2 checks:
 
-- slope: a line fit of h against the swept input over the on points, within
+- slope: a line fit of h against the swept input over the points whose model V_lin
+  is at least SLOPE_FIT_FROM_V above h_off (DR-18: away from the soft knee), within
   SLOPE_LIMIT_PCT of -Rf / R from the jig;
-- off level: h - ref over the off points against Vos (DR-12), reported;
-- kink: where the fitted on line meets the measured off level, against the
-  model's kink, within KINK_LIMIT_MV;
+- off level: h - ref over the off points, within OFF_LIMIT_MV of Vos (DR-12);
+- kink: where a line fitted to the on points meets the measured off level,
+  against the model's kink, within KINK_LIMIT_MV;
 - op-amp output when off: OUT_OFF_V below ref.
+
+The knee (owner, 2026-12-12: reported, not modelled) is the measured rounding of
+the kink: the largest residual within KNEE_WINDOW_V of it, where that lies, and
+the run of points around it whose residual stays above KNEE_THRESHOLD_MV. It is
+an unexplained effect under Q11, left for S4 to explain.
 
 A reading at the top of the ADC range (code 32767, 4.096 V) is clipped: listed,
 never fitted.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -31,6 +38,11 @@ from kiris.rawdata import IncompleteRunError, MeasRun, load_meas_run, read_metad
 MARGIN_V = 0.030  # on/off: model V_lin this far from h_off (the real knee is soft)
 SLOPE_LIMIT_PCT = 0.2  # roadmap 5.2
 KINK_LIMIT_MV = 5.0  # roadmap 5.2 "a few mV"; owner, 2026-12-12: 5 mV
+SLOPE_FIT_FROM_V = 0.2  # DR-18: the slope is fitted at least this far above the kink
+OFF_LIMIT_MV = 1.0  # roadmap 5.2 "off state h = ref + Vos"; owner, 2026-12-12: 1 mV
+KNEE_WINDOW_V = 0.1
+KNEE_THRESHOLD_MV = 1.0
+FAR_V = 0.2  # residuals split at this distance from the kink
 OUT_OFF_V = (-0.6, -0.4)  # roadmap 5.2: op-amp output 0.4-0.6 V below ref when off
 CLIP_CODE = 32767  # GAIN_ONE full scale (Q10)
 PROJECT_RMS_MV = 5.0  # Q1 goal, for context
@@ -60,6 +72,39 @@ class Point:
 
 
 @dataclass(frozen=True)
+class Knee:
+    """The measured rounding of the kink, in mV (V_lin - h_off positions from the model)."""
+
+    peak_mv: float
+    at_mv: float
+    from_mv: float
+    to_mv: float
+
+
+def knee(pts: list[Point], h_off: float) -> Knee | None:
+    """Largest residual near the kink, and the run of points around it above threshold."""
+    ordered = sorted(pts, key=lambda p: p.model_v_lin)
+    d = [(p.model_v_lin - h_off) * 1e3 for p in ordered]
+    near = [i for i, v in enumerate(d) if abs(v) <= KNEE_WINDOW_V * 1e3]
+    if not near:
+        return None
+    peak = max(near, key=lambda i: ordered[i].residual_mv)
+    lo = hi = peak
+    while lo > 0 and ordered[lo - 1].residual_mv > KNEE_THRESHOLD_MV:
+        lo -= 1
+    while hi < len(ordered) - 1 and ordered[hi + 1].residual_mv > KNEE_THRESHOLD_MV:
+        hi += 1
+    return Knee(ordered[peak].residual_mv, d[peak], d[lo], d[hi])
+
+
+def _fit(pts: list[Point], k: int) -> tuple[float, float] | None:
+    if len(pts) < 3:
+        return None
+    slope, intercept = np.polyfit([p.x[k] for p in pts], [p.h for p in pts], 1)
+    return float(slope), float(intercept)
+
+
+@dataclass(frozen=True)
 class BenchResult:
     """Everything the BENCH report quotes."""
 
@@ -72,8 +117,12 @@ class BenchResult:
     model_slope: float
     slope_error_pct: float | None
     slope_ok: bool
+    slope_from_margin_pct: float | None  # the fit from MARGIN_V, before DR-18
     off_level_mv: float | None
     model_off_mv: float
+    off_diff_mv: float | None
+    off_ok: bool
+    knee: Knee | None
     kink_mv: float | None
     model_kink_mv: float
     kink_diff_mv: float | None
@@ -83,6 +132,9 @@ class BenchResult:
     rms_mv: float
     max_abs_mv: float
     rms_on_off_mv: float
+    rms_near_mv: float  # within FAR_V of the kink
+    rms_far_on_mv: float
+    rms_far_off_mv: float
     up_down_max_mv: float | None
     hold_sd_mv: dict[str, float]
     clipped: list[int]
@@ -151,13 +203,12 @@ def analyse(
     usable = [p for p in pts if not p.clipped]
     on = [p for p in usable if p.region == "on"]
     off = [p for p in usable if p.region == "off"]
-    slope = intercept = None
-    if len(on) >= 3:
-        slope, intercept = (
-            float(v) for v in np.polyfit([p.x[k] for p in on], [p.h for p in on], 1)
-        )
-    else:
-        warnings.append(f"only {len(on)} on points: no slope fit")
+    line = _fit(on, k)  # from MARGIN_V: the on line the kink check uses
+    far = [p for p in on if p.model_v_lin - model.h_off >= SLOPE_FIT_FROM_V]
+    fit = _fit(far, k)
+    if fit is None:
+        warnings.append(f"only {len(far)} points {SLOPE_FIT_FROM_V} V above the kink: no slope")
+    slope = None if fit is None else fit[0]
     off_level = float(np.mean([p.h for p in off])) if off else None
     if not off:
         warnings.append("no off points")
@@ -166,12 +217,17 @@ def analyse(
     others = np.mean([p.x for p in pts], axis=0) if pts else np.zeros(3)
     model_kink = model.kink(k, others)
     kink = None
-    if slope is not None and intercept is not None and off_level is not None:
-        kink = (off_level - intercept) / slope
+    if line is not None and off_level is not None:
+        kink = (off_level - line[1]) / line[0]
     residuals = np.array([p.residual_mv for p in usable])
     on_off = np.array([p.residual_mv for p in on + off])
     model_slope = model.slope(k)
     slope_error = None if slope is None else (slope / model_slope - 1) * 100
+    off_diff = None if off_level is None else (off_level - model.h_off) * 1e3
+
+    def rms_where(test: Callable[[float], bool]) -> float:
+        return _rms(np.array([p.residual_mv for p in usable if test(p.model_v_lin - model.h_off)]))
+
     if len(pts) < len(plan.sequence):
         warnings.append(f"{len(pts)} of {len(plan.sequence)} points measured")
     hold = calibrated_volts(run.takes[0], cal)
@@ -194,8 +250,12 @@ def analyse(
         model_slope=model_slope,
         slope_error_pct=slope_error,
         slope_ok=slope_error is not None and abs(slope_error) <= SLOPE_LIMIT_PCT,
+        slope_from_margin_pct=None if line is None else (line[0] / model_slope - 1) * 100,
         off_level_mv=None if off_level is None else off_level * 1e3,
         model_off_mv=model.h_off * 1e3,
+        off_diff_mv=off_diff,
+        off_ok=off_diff is not None and abs(off_diff) <= OFF_LIMIT_MV,
+        knee=knee(usable, model.h_off),
         kink_mv=None if kink is None else kink * 1e3,
         model_kink_mv=model_kink * 1e3,
         kink_diff_mv=None if kink is None else (kink - model_kink) * 1e3,
@@ -205,6 +265,9 @@ def analyse(
         rms_mv=_rms(residuals),
         max_abs_mv=float(np.max(np.abs(residuals))) if len(residuals) else float("nan"),
         rms_on_off_mv=_rms(on_off),
+        rms_near_mv=rms_where(lambda d: abs(d) < FAR_V),
+        rms_far_on_mv=rms_where(lambda d: d >= FAR_V),
+        rms_far_off_mv=rms_where(lambda d: d <= -FAR_V),
         up_down_max_mv=_up_down(pts),
         hold_sd_mv=hold_sd,
         clipped=[p.code for p in pts if p.clipped or p.out is None],
