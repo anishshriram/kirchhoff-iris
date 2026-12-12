@@ -1,0 +1,25 @@
+{
+  "run_id": "C1_2026-12-11T14-46",
+  "experiment": "C1",
+  "date": "2026-12-11T14:46:06-05:00",
+  "kiris_git": "caf134b522f7eeb56c4d25b4762de6eedf653b0b",
+  "firmware_git": "d2b806276dc9d58611438b03c780d631b55f5154",
+  "placement_version": null,
+  "calibration_version": null,
+  "boards_present": [
+    "IO",
+    "JIG",
+    "BENCH"
+  ],
+  "power": "laptop battery",
+  "adc": {
+    "gain": "GAIN_ONE",
+    "sps": 128,
+    "n_avg": 50
+  },
+  "settle_ms": 5,
+  "notes": "5.1 BENCH: Rf + out-h jumper only; h=ADS2 A0, DIV=ADS2 A1, ref=ADS3 A3",
+  "firmware_ver": "VER kirchhoff_iris d2b806276dc9d58611438b03c780d631b55f5154 i2c_hz=100000 gain=1 sps=128 settle_ms=5 failsafe_ms=3000 dac_mux=0,1,4,5,6",
+  "firmware_matches_repo": true,
+  "fake": false
+}

@@ -21,14 +21,14 @@ An Iris-flower classifier whose neural-network math is done by resistors and op-
 Design notes, the build log and stage reports are kept outside the repository.
 
 ## Getting started
-Needs Python 3.14 (Homebrew's `/opt/homebrew/bin/python3.14` by default; override with `make setup PYTHON=...`). Every target runs tools from `.venv`. Copy `.env.example` to `.env` for local settings. `KIRIS_PORT` will select the real instrument; left blank, the simulated instrument (not built yet) will be used.
+Needs Python 3.14 (Homebrew's `/opt/homebrew/bin/python3.14` by default; override with `make setup PYTHON=...`). Every target runs tools from `.venv`. Copy `.env.example` to `.env` for local settings. `KIRIS_PORT` selects the real instrument; left blank, the simulated instrument is used.
 
 ```sh
 make setup     # create .venv, install the package and activate the git hooks
 make lint      # format check, lint, strict type check
 make test      # unit tests, no hardware required
 make train     # constrained training; writes data/model/weights.json
-make smoke     # whole pipeline against a simulated instrument (not implemented yet)
+make smoke     # whole pipeline against the simulated instrument
 make firmware  # compile the Uno firmware; fails on any warning in firmware/
 make upload    # upload it to the Uno on KIRIS_PORT (owner only)
 make backup    # copy the local-only files (notes, agent config) to iCloud Drive
@@ -49,6 +49,18 @@ The Uno answers plain-text lines at 115200 baud and returns raw ADC codes only; 
 | `VER` | `VER kirchhoff_iris <git hash> <settings>` | firmware version and fixed settings |
 
 `slow` counts conversions whose ready pin (ALERT/RDY) didn't signal completion in time; it should be 0. Errors reply `ERR <reason>`. With no command for 3 s, every DAC returns to mid-scale and the Uno prints `FAILSAFE`.
+
+## Measurements
+Each command writes one run folder to `data/raw/` (on the real Uno, with `KIRIS_PORT` set) or to `build/fake-runs/` (simulated). Run folders are never changed afterwards; `make results` rebuilds every figure from them.
+
+```sh
+python -m kiris.capture jig 20 --takes 3 --experiment Parts --notes "<position ID>; ..."  # one resistor in the jig
+python -m kiris.experiments.c0 run --power "laptop battery"     # ADC calibration run
+python -m kiris.experiments.c0 fit data/raw/C0_<...>             # write its calibration file
+python -m kiris.experiments.bench run --input x1 --power "laptop battery"  # sweep the test neuron
+```
+
+The test-neuron sweep is compared with a model built from measured parts: `data/build/bench.json` names the jig run of each part and the run that measured the op-amp offset.
 
 ## Results
 _Not yet. The analysis ladder (model levels M1–M5), margin plot and pass/fail will appear here._

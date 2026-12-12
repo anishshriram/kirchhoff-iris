@@ -1,0 +1,18 @@
+{
+  "description": "BENCH neuron on board D (roadmap 5.1, 5.2): the data/raw run that measured each part, and the run that measured Vos. Values are computed from the runs, never typed in.",
+  "parts": {
+    "BENCH.h1.rf": "Parts_2026-12-12T13-24",
+    "BENCH.h1.x1": "Parts_2026-12-12T13-30",
+    "BENCH.h1.x2": "Parts_2026-12-12T13-38",
+    "BENCH.h1.x3": "Parts_2026-12-12T13-42"
+  },
+  "vos": {
+    "run": "C1_2026-12-11T14-46",
+    "node": "h1",
+    "about": "half B as a follower (Rf plus an out-to-h jumper, no diodes or weights); Vos = h - ref with C0 applied"
+  },
+  "superseded": {
+    "Parts_2026-12-12T13-16": "BENCH.h1.rf measured warm (handled with fingers); its notes wrongly say by the leads with a 3 min wait",
+    "Parts_2026-12-12T13-20": "BENCH.h1.rf measured warm (handled with fingers); its notes wrongly say by the leads with a 3 min wait"
+  }
+}

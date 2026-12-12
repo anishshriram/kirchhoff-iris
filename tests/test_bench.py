@@ -1,0 +1,267 @@
+"""BENCH sweep: acquisition, the measured-parts model and the analysis (roadmap 5.2)."""
+
+import dataclasses
+import json
+import re
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from kiris import capture, runs
+from kiris.clock import local_now
+from kiris.convert import IDENTITY
+from kiris.experiments import bench, bench_analysis, bench_model, bench_report
+from kiris.experiments.bench_model import BenchModel, BenchModelError, Part
+from kiris.fake_firmware import FakeBench
+from kiris.fake_neuron import BenchNeuron
+from kiris.instrument import FakeInstrument
+from kiris.rawdata import IncompleteRunError
+
+NEURON = BenchNeuron(rf=10_022.0, weights=(9_960.0, 10_000.0, 10_009.0), vos=3.3e-3)
+BENCH = FakeBench(boards=frozenset({"IO", "JIG", "BENCH"}), wiring="bench", neuron=NEURON)
+SMALL = bench.Plan(swept="x1", coarse=(1240, 2890, 150), fine=(1980, 2060, 10), rounds=10)
+GOLD = 9_965.0
+
+
+@pytest.fixture(autouse=True)
+def no_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("KIRIS_PORT", "")
+
+
+def model_of(neuron: BenchNeuron, scale: float = GOLD) -> BenchModel:
+    """The model a perfect jig would give: every part as R / R_gold."""
+    rf = Part("BENCH.h1.rf", "Parts_rf", neuron.rf / scale, 0.0)
+    w = tuple(
+        Part(pid, f"Parts_{i}", r / scale, 0.0)
+        for i, (pid, r) in enumerate(zip(bench_model.WEIGHT_IDS, neuron.weights, strict=True))
+    )
+    return BenchModel(rf=rf, weights=(w[0], w[1], w[2]), vos=neuron.vos, vos_run="C1_x")
+
+
+def write(fake: FakeBench, plan: bench.Plan, root: Path) -> Path:
+    instrument = FakeInstrument(fake)
+    instrument.wait_ready()
+    version = instrument.version()
+    takes, stopped = bench.acquire(instrument, plan)
+    meta = runs.build_metadata(
+        experiment=bench.EXPERIMENT,
+        when=local_now(),
+        version=version,
+        boards=sorted(fake.boards),
+        power=runs.FAKE_POWER,
+        n_avg=plan.rounds,
+        notes=f"sweep {plan.swept}" + (f" [{stopped}]" if stopped else ""),
+        fake=True,
+    )
+    return runs.write_run(root, meta, bench.run_files(instrument, plan, takes))
+
+
+def analysed(fake: FakeBench, plan: bench.Plan, root: Path) -> bench_analysis.BenchResult:
+    folder = write(fake, plan, root)
+    return bench_analysis.analyse(
+        *bench_analysis.load(folder), model_of(fake.neuron), IDENTITY, "id"
+    )
+
+
+def test_plan_codes_sequence_and_settings() -> None:
+    plan = bench.Plan(swept="x2")
+    assert plan.codes == tuple(sorted(set(plan.codes)))
+    assert {1240, 2890, 1950, 2005, 2100} <= set(plan.codes)
+    assert plan.sequence == plan.codes + plan.codes[::-1]
+    assert plan.setting(1500) == (2048, 1500, 2048, 2048)
+    assert bench.Plan.fitted_take(0) == 3  # take 1 is the hold, take 2 the first settle
+    with pytest.raises(ValueError):
+        bench.Plan(swept="x4")
+
+
+def test_plan_json_round_trip_and_channel_map() -> None:
+    plan = bench.Plan(swept="x3")
+    text = plan.to_json()
+    assert bench.Plan.from_json(text) == plan
+    assert json.loads(text)["channels"] == {
+        "x1": 0, "x2": 1, "x3": 2, "h": 4, "div": 5, "out": 7, "ref": 11
+    }  # fmt: skip
+    doc = json.loads(text)
+    doc["channels"]["out"] = 6
+    with pytest.raises(ValueError, match="channels"):
+        bench.Plan.from_json(json.dumps(doc))
+
+
+def test_takes_are_hold_then_settle_and_fit(tmp_path: Path) -> None:
+    folder = write(BENCH, SMALL, tmp_path)
+    run, plan = bench_analysis.load(folder)
+    assert len(run.takes) == 1 + 2 * len(plan.sequence)
+    assert len(run.takes[0]) == SMALL.hold_rounds
+    assert len(run.takes[1]) == SMALL.settle_rounds and len(run.takes[2]) == SMALL.rounds
+    assert run.settings[2][:4] == plan.setting(plan.sequence[0])
+    assert run.settings[-1][:4] == plan.setting(plan.sequence[-1])
+
+
+@pytest.mark.parametrize("swept", bench.INPUTS)
+def test_fake_neuron_is_recovered(tmp_path: Path, swept: str) -> None:
+    result = analysed(BENCH, dataclasses.replace(SMALL, swept=swept), tmp_path)
+    assert result.slope_ok and abs(result.slope_error_pct or 1) < 0.1  # noise: few on points
+    assert result.model_slope == pytest.approx(-NEURON.rf / NEURON.weights[int(swept[1]) - 1])
+    assert result.off_level_mv == pytest.approx(3.3, abs=0.3)
+    assert abs(result.kink_diff_mv or 99) < 1.0
+    assert result.out_off_ok
+    assert result.rms_mv < 1.0 and not result.clipped and not result.warnings
+
+
+def test_model_finds_a_wrong_part(tmp_path: Path) -> None:
+    """Rf 0.5% off in the circuit: the slope check fails and the kink is unchanged."""
+    built = dataclasses.replace(BENCH, neuron=dataclasses.replace(NEURON, rf=NEURON.rf * 1.005))
+    folder = write(built, SMALL, tmp_path)
+    result = bench_analysis.analyse(*bench_analysis.load(folder), model_of(NEURON), IDENTITY, "id")
+    assert result.slope_error_pct == pytest.approx(0.5, abs=0.05) and not result.slope_ok
+    assert abs(result.kink_diff_mv or 99) < 1.0
+
+
+def test_clipped_readings_are_listed_not_fitted(tmp_path: Path) -> None:
+    gain = [1.0] * 12
+    gain[7] = 1.3  # the op-amp output reads past 4.096 V on the low codes
+    gain[4] = 1.25  # and so does h at the lowest codes
+    result = analysed(dataclasses.replace(BENCH, adc_gain=tuple(gain)), SMALL, tmp_path)
+    low = [p for p in result.points if p.code == 1240]
+    assert all(p.clipped and p.out is None for p in low)
+    assert 1240 in result.clipped
+    assert any(p.out is None and not p.clipped for p in result.points)  # out-only clip
+    assert result.slope is not None
+
+
+def test_model_needs_only_ratios() -> None:
+    """R_gold cancels: scaling every part changes nothing."""
+    x = np.array([[-0.5, 0.01, 0.02], [0.3, 0.0, 0.0]])
+    a, b = model_of(NEURON, GOLD), model_of(NEURON, 1.0)
+    assert np.allclose(a.h(x), b.h(x)) and a.kink(0, x[0]) == pytest.approx(b.kink(0, x[0]))
+    assert a.h_off == pytest.approx(NEURON.vos)
+
+
+def test_kink_is_where_v_lin_meets_h_off() -> None:
+    model = model_of(NEURON)
+    others = np.array([0.0, 0.015, 0.024])
+    x = others.copy()
+    x[0] = model.kink(0, others)
+    assert model.v_lin(x)[0] == pytest.approx(model.h_off, abs=1e-12)
+
+
+def jig_run(root: Path, notes: str, r_test: float, experiment: str = "Parts") -> Path:
+    args = ["jig", "20", "--takes", "3", "--experiment", experiment, "--notes", notes]
+    assert capture.main([*args, "--out", str(root)], pause=lambda _n: None) == 0
+    return sorted(root.glob(f"{experiment}_*"))[-1]
+
+
+def vos_run(root: Path, vos: float) -> Path:
+    """A C1-style run: weights so large that the neuron is a follower, h = Vos."""
+    follower = BenchNeuron(rf=10_000.0, weights=(1e15, 1e15, 1e15), vos=vos)
+    fake = dataclasses.replace(BENCH, neuron=follower)
+    instrument = FakeInstrument(fake)
+    instrument.wait_ready()
+    version = instrument.version()
+    take = instrument.meas(200, (2048, 2048, 2048, 2048))
+    meta = runs.build_metadata(
+        experiment="C1",
+        when=local_now(),
+        version=version,
+        boards=["IO", "JIG", "BENCH"],
+        power=runs.FAKE_POWER,
+        n_avg=200,
+        notes="",
+        fake=True,
+    )
+    files = {"meas.csv": capture.csv_text([take])}
+    files["serial.log"] = "\n".join(line.format() for line in instrument.log) + "\n"
+    return runs.write_run(root, meta, files)
+
+
+def bench_file(root: Path, parts: dict[str, str], vos: str) -> Path:
+    path = root / "bench.json"
+    path.write_text(json.dumps({"parts": parts, "vos": {"run": vos, "node": "h1"}}))
+    return path
+
+
+def test_model_loads_parts_and_vos_from_raw_runs(tmp_path: Path) -> None:
+    ids = [bench_model.RF_ID, *bench_model.WEIGHT_IDS]
+    parts = {pid: jig_run(tmp_path, f"{pid}; test", 10_000.0).name for pid in ids}
+    vos = vos_run(tmp_path, 4e-3).name
+    model = bench_model.load(IDENTITY, bench_file(tmp_path, parts, vos), raw=tmp_path)
+    expected = 10_000.0 / 9_965.0  # the fake jig's R_test / R_gold
+    assert model.rf.ratio == pytest.approx(expected, rel=2e-4)
+    assert [w.run_id for w in model.weights] == [parts[pid] for pid in bench_model.WEIGHT_IDS]
+    assert model.vos == pytest.approx(4e-3, abs=2e-4)
+
+
+def test_model_refuses_missing_or_mislabelled_runs(tmp_path: Path) -> None:
+    rf = jig_run(tmp_path, "BENCH.h1.rf; test", 10_000.0).name
+    vos = vos_run(tmp_path, 1e-3).name
+    with pytest.raises(BenchModelError, match="no run for"):
+        bench_model.load(IDENTITY, bench_file(tmp_path, {bench_model.RF_ID: rf}, vos), tmp_path)
+    parts = {pid: rf for pid in [bench_model.RF_ID, *bench_model.WEIGHT_IDS]}
+    with pytest.raises(BenchModelError, match=re.escape("notes do not start with BENCH.h1.x1")):
+        bench_model.load(IDENTITY, bench_file(tmp_path, parts, vos), tmp_path)
+    parts[bench_model.WEIGHT_IDS[0]] = "Parts_2026-01-01T00-00"
+    with pytest.raises(BenchModelError, match="not in"):
+        bench_model.load(IDENTITY, bench_file(tmp_path, parts, vos), tmp_path)
+    with pytest.raises(BenchModelError, match="is missing"):
+        bench_model.load(IDENTITY, tmp_path / "none.json", tmp_path)
+
+
+def test_model_refuses_a_run_of_the_wrong_kind(tmp_path: Path) -> None:
+    folder = jig_run(tmp_path, "BENCH.h1.rf; test", 10_000.0, experiment="E0")
+    with pytest.raises(BenchModelError, match="not a Parts run"):
+        bench_model.part_from_run(bench_model.RF_ID, folder)
+
+
+def test_sweep_stopped_before_any_take_is_skipped(tmp_path: Path) -> None:
+    folder = write(dataclasses.replace(BENCH, error_after_rounds=5), SMALL, tmp_path)
+    assert not (folder / "meas.csv").is_file()
+    with pytest.raises(IncompleteRunError):
+        bench_analysis.load(folder)
+
+
+def test_sweep_stopped_part_way_is_analysed_with_a_warning(tmp_path: Path) -> None:
+    plan = dataclasses.replace(SMALL, hold_rounds=10, settle_rounds=5, rounds=20)
+    folder = write(dataclasses.replace(BENCH, error_after_rounds=15), plan, tmp_path)
+    run, loaded = bench_analysis.load(folder)
+    assert runs.stopped_early(run.meta) and len(run.takes) == 2  # the hold and one settle
+    result = bench_analysis.analyse(run, loaded, model_of(NEURON), IDENTITY, "id")
+    assert f"0 of {len(plan.sequence)} points measured" in result.warnings
+    assert result.slope is None and not result.slope_ok
+
+
+def test_report_and_results_files(tmp_path: Path) -> None:
+    result = analysed(BENCH, SMALL, tmp_path)
+    folder = bench_report.write_results(result, tmp_path / "out")
+    assert (folder / "bench.png").is_file()
+    summary = json.loads((folder / "summary.json").read_text())
+    assert summary["swept"] == "x1" and len(summary["points"]) == len(SMALL.sequence)
+    text = bench_report.report(result)
+    assert "limit 0.2%" in text and "a few mV" in text
+
+
+def test_committed_bench_file_names_real_runs() -> None:
+    """data/build/bench.json resolves against data/raw/ (Q15: nothing typed in by hand)."""
+    from kiris import calibration
+
+    model = bench_model.load(calibration.load_c0())
+    assert model.rf.run_id == "Parts_2026-12-12T13-24"
+    assert 0.99 < model.rf.ratio / model.weights[0].ratio < 1.02
+    assert 0.0 < model.vos < 0.01
+
+
+def test_role_of_runs_in_bench_file(tmp_path: Path) -> None:
+    path = tmp_path / "bench.json"
+    path.write_text(
+        json.dumps(
+            {
+                "parts": {"BENCH.h1.rf": "Parts_a"},
+                "vos": {"run": "C1_a"},
+                "superseded": {"Parts_b": "warm"},
+            }
+        )
+    )
+    assert bench_model.role_of("Parts_a", path) == "BENCH.h1.rf in the BENCH model"
+    assert bench_model.role_of("C1_a", path) == "Vos in the BENCH model"
+    assert bench_model.role_of("Parts_b", path) == "superseded: warm"
+    assert bench_model.role_of("Parts_c", path) == "not used by the BENCH model"

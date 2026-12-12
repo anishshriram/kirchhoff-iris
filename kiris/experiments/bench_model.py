@@ -1,0 +1,146 @@
+"""The BENCH neuron's model from measured parts and offsets (roadmap 5.2, Q14 M3-M4).
+
+`data/build/bench.json` names, for each BENCH position ID, the jig run in `data/raw/`
+that measured it, and the C1 run that measured Vos. Nothing is typed in by hand
+(Q15): each part is the mean of its run's take means of R / R_gold (Q7), and Vos is
+h - ref in the C1 run with C0 applied (Q11). The model needs only resistor ratios
+(Rf / R_k and the noise gain), so R_gold cancels and the ratios stand in for ohms.
+
+Prediction, Q6 and DR-12: V_lin = -Rf * sum(x_k / R_k) + Vos * NG and h = max(V_lin,
+h_off), with h_off = Vos because only Rf is on h. Inputs are the measured readbacks
+relative to ref (Q8).
+"""
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from kiris import circuit, paths, runs
+from kiris.convert import CHANNEL_NAMES, Calibration, FloatArray, calibrated_volts, jig_ratio
+from kiris.experiments.bench import INPUTS
+from kiris.rawdata import load_jig_run, load_meas_run
+
+BENCH_FILE = paths.DATA_DIR / "build" / "bench.json"
+RF_ID = "BENCH.h1.rf"
+WEIGHT_IDS = tuple(f"BENCH.h1.{k}" for k in INPUTS)  # Q12 naming, on the BENCH board
+PART_EXPERIMENT = "Parts"
+VOS_EXPERIMENT = "C1"
+
+
+class BenchModelError(ValueError):
+    """bench.json or a run it names can't give a part value or Vos."""
+
+
+@dataclass(frozen=True)
+class Part:
+    """One measured resistor: R / R_gold from its jig run, with that run's spread."""
+
+    position: str
+    run_id: str
+    ratio: float
+    take_to_take_percent: float
+
+
+@dataclass(frozen=True)
+class BenchModel:
+    """Measured Rf, weights (as ratios to R_gold) and Vos (V) of the BENCH neuron."""
+
+    rf: Part
+    weights: tuple[Part, Part, Part]  # x1, x2, x3
+    vos: float
+    vos_run: str
+
+    @property
+    def h_off(self) -> float:
+        """DR-12: only Rf is on h, its far end at the (-) input (ref + Vos)."""
+        return circuit.off_level([(self.rf.ratio, self.vos)])
+
+    def v_lin(self, x: FloatArray) -> FloatArray:
+        """V_lin for inputs x (N, 3), volts from ref."""
+        x = np.atleast_2d(x)
+        inputs = [(w.ratio, x[:, k]) for k, w in enumerate(self.weights)]
+        return circuit.linear_stage(self.rf.ratio, inputs, self.vos)
+
+    def h(self, x: FloatArray) -> FloatArray:
+        """h relative to ref for inputs x (N, 3)."""
+        return circuit.rectify(self.v_lin(x), self.h_off)
+
+    def slope(self, swept: int) -> float:
+        """dh / dx_swept with the neuron on: -Rf / R_swept."""
+        return -self.rf.ratio / self.weights[swept].ratio
+
+    def kink(self, swept: int, others: FloatArray) -> float:
+        """The swept input (V from ref) where V_lin = h_off, the rest at `others` (3,)."""
+        x = np.array(others, dtype=np.float64)
+        x[swept] = 0.0
+        return float((self.h_off - self.v_lin(x)[0]) / self.slope(swept))
+
+
+def part_from_run(position: str, folder: Path) -> Part:
+    """R / R_gold from a jig run: the mean of its take means (each take weighted equally)."""
+    run = load_jig_run(folder)
+    if run.meta["experiment"] != PART_EXPERIMENT:
+        raise BenchModelError(f"{folder.name} is not a {PART_EXPERIMENT} run")
+    if runs.stopped_early(run.meta):
+        raise BenchModelError(f"{folder.name} stopped early")
+    if not str(run.meta["notes"]).startswith(position):
+        raise BenchModelError(f"{folder.name}: notes do not start with {position}")
+    means = np.array([float(np.mean(jig_ratio(take))) for take in run.takes])
+    spread = float(np.std(means, ddof=1) / np.mean(means) * 100) if len(means) > 1 else 0.0
+    return Part(position, folder.name, float(np.mean(means)), spread)
+
+
+def vos_from_run(folder: Path, node: str, calibration: Calibration) -> float:
+    """Vos (V) of the op-amp whose follower output is `node`: mean(node - ref), C0 applied."""
+    run = load_meas_run(folder)
+    if run.meta["experiment"] != VOS_EXPERIMENT:
+        raise BenchModelError(f"{folder.name} is not a {VOS_EXPERIMENT} run")
+    volts = calibrated_volts(np.concatenate(run.takes), calibration)
+    i, ref = CHANNEL_NAMES.index(node), CHANNEL_NAMES.index("ref")
+    return float(np.mean(volts[:, i] - volts[:, ref]))
+
+
+def load(
+    calibration: Calibration, path: Path = BENCH_FILE, raw: Path = paths.RAW_DIR
+) -> BenchModel:
+    """The model from bench.json and the runs it names in `raw`."""
+    if not path.is_file():
+        raise BenchModelError(f"{path} is missing")
+    doc = json.loads(path.read_text())
+    parts = doc.get("parts", {})
+    missing = sorted({RF_ID, *WEIGHT_IDS} - set(parts))
+    if missing:
+        raise BenchModelError(f"bench.json has no run for {missing}")
+
+    def part(pid: str) -> Part:
+        folder = raw / str(parts[pid])
+        if not folder.is_dir():
+            raise BenchModelError(f"{pid}: run {folder.name} is not in {raw}")
+        return part_from_run(pid, folder)
+
+    vos_doc = doc.get("vos", {})
+    vos_folder = raw / str(vos_doc.get("run", ""))
+    if not vos_doc.get("run") or not vos_folder.is_dir():
+        raise BenchModelError(f"bench.json vos run {vos_doc.get('run')} is not in {raw}")
+    w1, w2, w3 = (part(pid) for pid in WEIGHT_IDS)
+    return BenchModel(
+        rf=part(RF_ID),
+        weights=(w1, w2, w3),
+        vos=vos_from_run(vos_folder, str(vos_doc.get("node", "h1")), calibration),
+        vos_run=vos_folder.name,
+    )
+
+
+def role_of(run_id: str, path: Path = BENCH_FILE) -> str:
+    """What bench.json does with a run: names it for a part or Vos, supersedes it, or neither."""
+    doc = json.loads(path.read_text()) if path.is_file() else {}
+    for pid, name in doc.get("parts", {}).items():
+        if name == run_id:
+            return f"{pid} in the BENCH model"
+    if doc.get("vos", {}).get("run") == run_id:
+        return "Vos in the BENCH model"
+    if run_id in doc.get("superseded", {}):
+        return f"superseded: {doc['superseded'][run_id]}"
+    return "not used by the BENCH model"
