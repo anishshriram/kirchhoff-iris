@@ -1,0 +1,24 @@
+* BENCH 10.0 pF
+.lib "lib/sub/UniversalOpAmp2.lib"
+.lib "lib/cmp/standard.dio"
+.options numdgt=15 plotwinsize=0
+V5v vcc 0 5
+Rdiv_top vcc div 10000
+Rdiv_bot div 0 10000
+Cdiv div 0 1e-05
+Xref div ref vcc 0 ref level2 Avol=398000 GBW=1e+06 Slew=600000 ilimit=0.023 rail=0.025 Vos=0 Rin=1e+13
+Bin_x1 x1 0 V=V(ref)+(V(st))
+Bin_x2 x2 0 V=V(ref)+(0)
+Bin_x3 x3 0 V=V(ref)+(0)
+Xbench_h1 ref bench_h1_n vcc 0 bench_h1_o level2 Avol=398000 GBW=1e+06 Slew=600000 ilimit=0.023 rail=0.025 Vos=0.00332276007 Rin=1e+13
+Dbench_h1_d1 bench_h1_n bench_h1_o 1N4148
+Dbench_h1_d2 bench_h1_o h1 1N4148
+Rbench_h1_rf h1 bench_h1_n 10057.2013
+Rbench_h1_x1 x1 bench_h1_n 9994.6882
+Rbench_h1_x2 x2 bench_h1_n 10034.7567
+Rbench_h1_x3 x3 bench_h1_n 10044.5327
+Vst st 0 PWL(0 0.0298142068 0.002 0.0298142068 0.002001 0.00993852195 0.004 0.00993852195 0.004001 0.00894473771 0.006 0.00894473771 0.006001 0.00993852195 0.008 0.00993852195 0.008001 0.0109323062 0.01 0.0109323062 0.010001 0.00993852195 0.012 0.00993852195 0.012001 -0.00993716289 0.014 -0.00993716289 0.014001 0.00993852195 0.016 0.00993852195)
+Cstray_h h1 0 1e-11
+Cstray_n bench_h1_n 0 1e-11
+.tran 0 0.016 0 0.5u
+.end

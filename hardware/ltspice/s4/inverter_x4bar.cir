@@ -1,0 +1,21 @@
+* L1 x4bar inverter
+.lib "lib/sub/UniversalOpAmp2.lib"
+.lib "lib/cmp/standard.dio"
+.options numdgt=15 plotwinsize=0
+V5v vcc 0 5
+Rdiv_top vcc div 10000
+Rdiv_bot div 0 10000
+Cdiv div 0 1e-05
+Xref div ref vcc 0 ref level2 Avol=398000 GBW=1e+06 Slew=600000 ilimit=0.023 rail=0.025 Vos=0 Rin=1e+13
+Bin_x1 x1 0 V=V(ref)+(0)
+Bin_x2 x2 0 V=V(ref)+(0)
+Bin_x3 x3 0 V=V(ref)+(0)
+Bin_x4 x4 0 V=V(ref)+(V(sw))
+Xl1_x4bar ref l1_x4bar_n vcc 0 x4bar level2 Avol=398000 GBW=1e+06 Slew=600000 ilimit=0.023 rail=0.025 Vos=0 Rin=1e+13
+Rl1_x4bar_ra x4 l1_x4bar_n 10000
+Rl1_x4bar_rb x4bar l1_x4bar_n 10000
+Rl1_h1_x4bar x4bar ref 8934.74595
+Rl1_h3_x4bar x4bar ref 16034.8903
+Vsw sw 0 0
+.dc Vsw -1 1 0.01
+.end
