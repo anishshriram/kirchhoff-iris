@@ -27,6 +27,7 @@ dist/
 hardware/ltspice/**/*.raw
 hardware/ltspice/**/*.log
 hardware/ltspice/**/*.op.raw
+hardware/ltspice/**/lib
 
 # Vendor SPICE models (Microchip license), kept local
 hardware/ltspice/models/
