@@ -1,7 +1,9 @@
 """C0 outputs: results/C0/<run_id>/ (summary, figure), the console report, and `c0 fit`.
 
-`make results` regenerates results/C0 from the raw run and checks that an existing
-calibration file still matches a fresh fit; it never writes or rewrites one.
+The DR-17 chip rule compares each run with the previous complete C0 run in the same
+folder (`reference_for`). `make results` regenerates results/C0 from the raw run and
+checks that an existing calibration file still matches a fresh fit; it never writes or
+rewrites one.
 `python -m kiris.experiments.c0 fit RUN` writes data/calibration/C0/<run_id>.json
 once, only for a real run that passed (owner, 2026-12-11).
 """
@@ -21,14 +23,14 @@ from kiris import calibration, paths, runs
 from kiris.clock import local_now
 from kiris.convert import CHANNEL_NAMES
 from kiris.experiments.c0_analysis import (
-    CHIP_GAIN_LIMIT_PCT,
     RESIDUAL_LIMIT_MV,
     C0Result,
     analyse,
     calibration_doc,
     load,
 )
-from kiris.rawdata import read_metadata
+from kiris.experiments.c0_rule import CHIP_GAIN_LIMIT_PCT
+from kiris.rawdata import RawDataError, read_metadata
 
 RESULTS_C0 = paths.RESULTS_DIR / "C0"
 MATCH_TOLERANCE = 1e-9
@@ -73,7 +75,11 @@ def write_results(result: C0Result, out: Path = RESULTS_C0) -> Path:
 
 def report(result: C0Result) -> str:
     """The console summary."""
-    verdict = "meets both checks" if result.passed else "does NOT meet the checks"
+    verdict = (
+        f"meets the checks (chip rule: {result.chip_rule.rule})"
+        if result.passed
+        else "does NOT meet the checks"
+    )
     lines = [f"C0 {result.run_id}: {verdict} (gated by the owner and the Reviewer)"]
     for k, name in enumerate(CHANNEL_NAMES):
         mark = "ok" if result.residual_pass[k] else "OVER"
@@ -102,6 +108,11 @@ def report(result: C0Result) -> str:
             lines.append(f"    minus A3 in the same round, sd mV {vs}")
     tones = ", ".join(f"{f:.2f} Hz (off by {m:.3f})" for f, m in result.tone_hz)
     lines.append(f"  tone fitting both holds: {tones}")
+    rule = result.chip_rule
+    lines.append(f"  chip rule: {rule.rule or 'FAILED'}: {rule.reason}")
+    if rule.change_pct is not None:
+        changes = ", ".join(f"#{i + 1} {c:+.3f}%" for i, c in enumerate(rule.change_pct))
+        lines.append(f"    chip gains against {rule.reference_run}: {changes}")
     lines.extend(f"  warning: {w}" for w in result.warnings)
     return "\n".join(lines)
 
@@ -119,9 +130,30 @@ def check_calibration(result: C0Result, directory: Path = calibration.C0_DIR) ->
     return f"  warning: {path.name} differs from a fresh fit (the file is kept; owner decides)"
 
 
+def reference_for(folder: Path) -> tuple[str, list[float]] | None:
+    """DR-17: the newest complete C0 run before this one in the same folder (fake with fake)."""
+    fake = bool(read_metadata(folder).get("fake"))
+    here = calibration.run_order(folder)
+    earlier = []
+    for path in folder.parent.glob("C0_*"):
+        try:
+            if (path / "metadata.json").is_file() and calibration.run_order(path) < here:
+                earlier.append(path)
+        except calibration.CalibrationError:
+            continue  # not a run folder name
+    for candidate in sorted(earlier, key=calibration.run_order, reverse=True):
+        try:
+            if bool(read_metadata(candidate).get("fake")) != fake:
+                continue
+            return candidate.name, analyse(*load(candidate)).chip_gain
+        except (RawDataError, ValueError, OSError):
+            continue  # stopped or unreadable: not a complete run
+    return None
+
+
 def run(folder: Path, out: Path = RESULTS_C0) -> C0Result:
-    """Analyse one C0 run folder and write its results."""
-    result = analyse(*load(folder))
+    """Analyse one C0 run folder (DR-17 against its predecessor) and write its results."""
+    result = analyse(*load(folder), reference=reference_for(folder))
     write_results(result, out)
     return result
 
@@ -132,7 +164,7 @@ def fit_command(folder: Path, directory: Path | None = None) -> int:
     if meta.get("fake"):
         print(f"c0: {folder.name} is fake data; no calibration written", file=sys.stderr)
         return 1
-    result = analyse(*load(folder))
+    result = analyse(*load(folder), reference=reference_for(folder))
     print(report(result))
     if not result.passed:
         print("c0: the run does not meet the checks; no calibration written", file=sys.stderr)
