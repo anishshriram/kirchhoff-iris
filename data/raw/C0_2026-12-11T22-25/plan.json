@@ -1,0 +1,40 @@
+{
+  "levels": [
+    822,
+    1131,
+    1440,
+    1749,
+    2058,
+    2368,
+    2677,
+    2986,
+    3295
+  ],
+  "settle_rounds": 5,
+  "rounds": 50,
+  "hold_code": 2048,
+  "hold_rounds": 200,
+  "sequence": [
+    822,
+    1131,
+    1440,
+    1749,
+    2058,
+    2368,
+    2677,
+    2986,
+    3295,
+    3295,
+    2986,
+    2677,
+    2368,
+    2058,
+    1749,
+    1440,
+    1131,
+    822
+  ],
+  "meas_takes": "settle, fit for each point in sequence; then the MEAS hold",
+  "jig_takes": "the JIG hold",
+  "harness": "all 12 ADS inputs on the spare DAC (ch 6)"
+}
