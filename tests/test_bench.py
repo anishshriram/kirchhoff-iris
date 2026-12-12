@@ -104,7 +104,7 @@ def test_fake_neuron_is_recovered(tmp_path: Path, swept: str) -> None:
     assert result.slope_ok and abs(result.slope_error_pct or 1) < 0.1  # noise: few on points
     assert result.model_slope == pytest.approx(-NEURON.rf / NEURON.weights[int(swept[1]) - 1])
     assert result.off_level_mv == pytest.approx(3.3, abs=0.3)
-    assert abs(result.kink_diff_mv or 99) < 1.0
+    assert abs(result.kink_diff_mv or 99) < 1.0 and result.kink_ok
     assert result.out_off_ok
     assert result.rms_mv < 1.0 and not result.clipped and not result.warnings
 
@@ -237,7 +237,7 @@ def test_report_and_results_files(tmp_path: Path) -> None:
     summary = json.loads((folder / "summary.json").read_text())
     assert summary["swept"] == "x1" and len(summary["points"]) == len(SMALL.sequence)
     text = bench_report.report(result)
-    assert "limit 0.2%" in text and "a few mV" in text
+    assert "limit 0.2%" in text and "limit 5.0 mV" in text
 
 
 def test_committed_bench_file_names_real_runs() -> None:
@@ -265,3 +265,11 @@ def test_role_of_runs_in_bench_file(tmp_path: Path) -> None:
     assert bench_model.role_of("C1_a", path) == "Vos in the BENCH model"
     assert bench_model.role_of("Parts_b", path) == "superseded: warm"
     assert bench_model.role_of("Parts_c", path) == "not used by the BENCH model"
+
+
+def test_kink_outside_the_limit_fails(tmp_path: Path) -> None:
+    """Vos 3 mV higher in the circuit than in the model moves the kink about 12 mV (NG ~ 4)."""
+    built = dataclasses.replace(BENCH, neuron=dataclasses.replace(NEURON, vos=6.3e-3))
+    folder = write(built, SMALL, tmp_path)
+    result = bench_analysis.analyse(*bench_analysis.load(folder), model_of(NEURON), IDENTITY, "id")
+    assert (result.kink_diff_mv or 0) > bench_analysis.KINK_LIMIT_MV and not result.kink_ok
