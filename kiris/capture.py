@@ -124,7 +124,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--takes", type=int, default=1, help="takes, with a pause between")
     parser.add_argument("--experiment", required=True, help="e.g. E0, E1")
     parser.add_argument("--power", choices=runs.POWER, help="required on the real Uno")
-    parser.add_argument("--boards", nargs="+", choices=runs.BOARDS, help="boards present")
+    parser.add_argument(
+        "--boards", nargs="+", choices=runs.BOARDS, help="boards present (required on the real Uno)"
+    )
     parser.add_argument("--notes", default="")
     parser.add_argument("--port", help="serial port (else KIRIS_PORT; neither: the fake)")
     parser.add_argument("--out", type=Path, help="parent folder (default data/raw/)")
@@ -138,6 +140,9 @@ def main(argv: list[str] | None = None, pause: Callable[[int], None] = _operator
     port = args.port or config.serial_port()
     if port and args.power is None:
         print("capture: --power is required on the real Uno", file=sys.stderr)
+        return 2
+    if port and args.boards is None:
+        print("capture: --boards is required on the real Uno", file=sys.stderr)
         return 2
     if args.kind == "meas" and args.set is None:
         print("capture: meas needs --set c1 c2 c3 c4", file=sys.stderr)

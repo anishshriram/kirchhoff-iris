@@ -200,3 +200,8 @@ def test_boards_option_is_recorded(tmp_path: Path) -> None:
     (folder,) = tmp_path.iterdir()
     meta = json.loads((folder / "metadata.json").read_text())
     assert meta["boards_present"] == ["IO", "JIG", "BENCH"]
+
+
+def test_real_uno_needs_boards(capsys: pytest.CaptureFixture[str]) -> None:
+    assert e1a.main(["--power", "charger", "--port", "/dev/none"]) == 2
+    assert "--boards is required" in capsys.readouterr().err

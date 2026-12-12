@@ -127,6 +127,9 @@ def take_run(args: argparse.Namespace) -> int:
     if port and args.power is None:
         print("c0: --power is required on the real Uno", file=sys.stderr)
         return 2
+    if port and args.boards is None:
+        print("c0: --boards is required on the real Uno", file=sys.stderr)
+        return 2
     when = local_now()
     plan = Plan()
     instrument = open_instrument(port, FakeBench(wiring="c0", ripple=3e-4, ripple_hz=91.65))
@@ -139,7 +142,7 @@ def take_run(args: argparse.Namespace) -> int:
         experiment=EXPERIMENT,
         when=when,
         version=version,
-        boards=args.boards,
+        boards=args.boards or ["IO"],
         power=args.power if port else runs.FAKE_POWER,
         n_avg=plan.rounds,
         notes=(args.notes + (f" [{stopped}]" if stopped else "")).strip(),
@@ -162,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--power", choices=runs.POWER, help="required on the real Uno")
     run.add_argument("--notes", default="")
     run.add_argument(
-        "--boards", nargs="+", choices=runs.BOARDS, default=["IO"], help="boards present"
+        "--boards", nargs="+", choices=runs.BOARDS, help="boards present (required on the real Uno)"
     )
     run.add_argument("--port", help="serial port (else KIRIS_PORT; neither: the fake)")
     run.add_argument("--out", type=Path, help="parent folder (default data/raw/)")

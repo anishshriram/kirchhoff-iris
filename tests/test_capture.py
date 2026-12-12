@@ -85,3 +85,10 @@ def test_smoke_passes(tmp_path: Path) -> None:
     assert (tmp_path / "smoke_rms.png").is_file()
     (folder,) = (p for p in tmp_path.iterdir() if p.is_dir())
     assert json.loads((folder / "metadata.json").read_text())["fake"] is True
+
+
+def test_real_uno_needs_boards(capsys: pytest.CaptureFixture[str]) -> None:
+    """Metadata must list the boards actually present; no default on the real Uno."""
+    args = ["jig", "20", "--experiment", "Parts", "--power", "charger", "--port", "/dev/none"]
+    assert capture.main(args) == 2
+    assert "--boards is required" in capsys.readouterr().err
