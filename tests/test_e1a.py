@@ -205,3 +205,10 @@ def test_boards_option_is_recorded(tmp_path: Path) -> None:
 def test_real_uno_needs_boards(capsys: pytest.CaptureFixture[str]) -> None:
     assert e1a.main(["--power", "charger", "--port", "/dev/none"]) == 2
     assert "--boards is required" in capsys.readouterr().err
+
+
+def test_round_period_ignores_one_late_line() -> None:
+    times = np.concatenate([[0.0], 0.063 + 0.05 * np.arange(1, 200)])  # first gap 113 ms
+    hold = np.zeros((200, 12), dtype=np.int64)
+    check = e1a_analysis.mains_check(hold, times)
+    assert check.round_ms == pytest.approx(50.0)
