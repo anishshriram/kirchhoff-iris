@@ -29,10 +29,13 @@ make lint      # format check, lint, strict type check
 make test      # unit tests, no hardware required
 make train     # constrained training; writes data/model/weights.json
 make smoke     # whole pipeline against the simulated instrument
+make sim       # LTspice simulations of one neuron and one inverter; writes results/S4
 make firmware  # compile the Uno firmware; fails on any warning in firmware/
 make upload    # upload it to the Uno on KIRIS_PORT (owner only)
 make backup    # copy the local-only files (notes, agent config) to iCloud Drive
 ```
+
+`make sim` needs LTspice: set `LTSPICE_EXE` to its executable and `LTSPICE_LIB` to its library folder (the one holding `sub/` and `cmp/`). The op-amp is LTspice's general-purpose `level2` model set to MCP6002 datasheet values; netlists are generated into `hardware/ltspice/s4/`.
 
 `make firmware` uses the arduino-cli bundled with Arduino IDE 2 (set `ARDUINO_CLI` to use another) and the libraries Adafruit MCP4725, Adafruit ADS1X15 and U8g2.
 
