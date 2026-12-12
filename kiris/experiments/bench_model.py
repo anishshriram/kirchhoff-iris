@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from kiris import circuit, paths, runs
+from kiris import calibration, circuit, paths, runs
 from kiris.convert import CHANNEL_NAMES, Calibration, FloatArray, calibrated_volts, jig_ratio
 from kiris.experiments.bench import INPUTS
 from kiris.rawdata import load_jig_run, load_meas_run
@@ -131,6 +131,18 @@ def load(
         vos=vos_from_run(vos_folder, str(vos_doc.get("node", "h1")), calibration),
         vos_run=vos_folder.name,
     )
+
+
+def pinned_calibration(path: Path = BENCH_FILE, directory: Path = calibration.C0_DIR) -> Path:
+    """The C0 file bench.json pins (DR-20): BENCH results don't follow newer C0 runs."""
+    doc = json.loads(path.read_text()) if path.is_file() else {}
+    name = doc.get("calibration", {}).get("file")
+    if not name:
+        raise BenchModelError(f"{path} pins no calibration file")
+    found = directory / str(name)
+    if not found.is_file():
+        raise BenchModelError(f"pinned calibration {found} is missing")
+    return found
 
 
 def role_of(run_id: str, path: Path = BENCH_FILE) -> str:

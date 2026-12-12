@@ -1,5 +1,9 @@
 {
   "description": "BENCH neuron on board D (roadmap 5.1, 5.2): the data/raw run that measured each part, and the run that measured Vos. Values are computed from the runs, never typed in.",
+  "calibration": {
+    "file": "C0_2026-12-11T22-25.json",
+    "about": "the C0 file every BENCH result and the model's Vos use, pinned so a later C0 run changes nothing here (DR-20)"
+  },
   "parts": {
     "BENCH.h1.rf": "Parts_2026-12-12T13-24",
     "BENCH.h1.x1": "Parts_2026-12-12T13-30",

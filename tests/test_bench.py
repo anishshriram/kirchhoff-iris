@@ -248,7 +248,7 @@ def test_committed_bench_file_names_real_runs() -> None:
     """data/build/bench.json resolves against data/raw/ (Q15: nothing typed in by hand)."""
     from kiris import calibration
 
-    model = bench_model.load(calibration.load_c0())
+    model = bench_model.load(calibration.load_c0(bench_model.pinned_calibration()))
     assert model.rf.run_id == "Parts_2026-12-12T13-24"
     assert 0.99 < model.rf.ratio / model.weights[0].ratio < 1.02
     assert 0.0 < model.vos < 0.01
@@ -321,3 +321,19 @@ def test_soft_knee_is_kept_out_of_the_off_level(tmp_path: Path) -> None:
     )
     assert abs(result.off_diff_mv or 99) < 0.3 and result.off_ok
     assert (result.off_from_margin_mv or 0) > (result.off_diff_mv or 0) + 0.5
+
+
+def test_bench_file_pins_its_calibration(tmp_path: Path) -> None:
+    """DR-20: BENCH results use the C0 file bench.json names, not the newest one."""
+    pinned = bench_model.pinned_calibration()
+    assert pinned.name == "C0_2026-12-11T22-25.json"
+    doc = json.loads(bench_model.BENCH_FILE.read_text())
+    del doc["calibration"]
+    unpinned = tmp_path / "bench.json"
+    unpinned.write_text(json.dumps(doc))
+    with pytest.raises(bench_model.BenchModelError, match="pins no calibration"):
+        bench_model.pinned_calibration(unpinned)
+    doc["calibration"] = {"file": "C0_missing.json"}
+    unpinned.write_text(json.dumps(doc))
+    with pytest.raises(bench_model.BenchModelError, match="missing"):
+        bench_model.pinned_calibration(unpinned)

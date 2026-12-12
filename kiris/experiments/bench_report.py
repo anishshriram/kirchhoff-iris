@@ -1,6 +1,6 @@
 """BENCH sweep results: summary.json, a figure and the console report (roadmap 5.2, Q15).
 
-A real sweep uses the newest C0 calibration file (Q11) and records which; a fake
+A real sweep uses the C0 file bench.json pins (Q11, DR-20) and records it; a fake
 sweep uses the identity, since the fake ADC has no gain error for C0 to remove. The
 model's Vos always comes from the real C1 run, so it always gets C0.
 """
@@ -38,11 +38,13 @@ from kiris.rawdata import read_metadata
 RESULTS_BENCH = paths.RESULTS_DIR / "BENCH"
 
 
-def calibration_for(folder: Path) -> tuple[Calibration, str]:
-    """The newest C0 file for a real run; the identity for a fake one."""
+def calibration_for(
+    folder: Path, bench_file: Path = bench_model.BENCH_FILE
+) -> tuple[Calibration, str]:
+    """The C0 file bench.json pins for a real run (DR-20); the identity for a fake one."""
     if read_metadata(folder).get("fake"):
         return IDENTITY, "identity (fake run)"
-    path = calibration.newest()
+    path = bench_model.pinned_calibration(bench_file)
     return calibration.load_c0(path), path.name
 
 
@@ -139,8 +141,10 @@ def run(
     folder: Path, out: Path = RESULTS_BENCH, bench_file: Path = bench_model.BENCH_FILE
 ) -> BenchResult:
     """Analyse one BENCH run folder against the model and write its results."""
-    cal, name = calibration_for(folder)
-    model = bench_model.load(calibration.load_c0(), bench_file)
+    cal, name = calibration_for(folder, bench_file)
+    model = bench_model.load(
+        calibration.load_c0(bench_model.pinned_calibration(bench_file)), bench_file
+    )
     result = analyse(*load(folder), model, cal, name)
     write_results(result, out)
     return result
