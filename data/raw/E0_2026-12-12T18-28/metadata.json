@@ -1,0 +1,25 @@
+{
+  "run_id": "E0_2026-12-12T18-28",
+  "experiment": "E0",
+  "date": "2026-12-12T18:28:08-05:00",
+  "kiris_git": "e955d88d5ab700a5e03b1b1a0a182b5fdd28716d",
+  "firmware_git": "68dae3656071c777757fa3fb1edfe8db03b4bf46",
+  "placement_version": null,
+  "calibration_version": "886d16a2112a2717dedfc7e341ad49a3c15ccb27d485580edbe8f5e1f3fdcd1d",
+  "boards_present": [
+    "IO",
+    "JIG",
+    "BENCH"
+  ],
+  "power": "laptop battery",
+  "adc": {
+    "gain": "GAIN_ONE",
+    "sps": 128,
+    "n_avg": 20
+  },
+  "settle_ms": 5,
+  "notes": "E0 part; jig g10/g15; DR-21: by the leads, fresh insertion each take, 3 min wait",
+  "firmware_ver": "VER kirchhoff_iris 68dae3656071c777757fa3fb1edfe8db03b4bf46 i2c_hz=100000 gain=1 sps=128 settle_ms=5 failsafe_ms=3000 dac_mux=0,1,4,5,6",
+  "firmware_matches_repo": true,
+  "fake": false
+}
