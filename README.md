@@ -60,6 +60,7 @@ Each command writes one run folder to `data/raw/` (on the real Uno, with `KIRIS_
 python -m kiris.capture jig 20 --takes 3 --experiment Parts --notes "<position ID>; ..."  # one resistor in the jig
 python -m kiris.experiments.c0 run --power "laptop battery"     # ADC calibration run
 python -m kiris.experiments.c0 fit data/raw/C0_<...>             # write its calibration file
+python -m kiris.experiments.ads_check --before data/raw/<run> --swapped data/raw/<run>  # two channels on one node, wires swapped
 python -m kiris.experiments.bench run --input x1 --power "laptop battery"  # sweep the test neuron
 ```
 
