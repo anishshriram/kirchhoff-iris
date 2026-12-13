@@ -6,7 +6,7 @@ An Iris-flower classifier whose neural-network math is done by resistors and op-
 
 - Network: 4 → 4 → 3, ReLU hidden layer, biases on every neuron
 - Hardware: Elegoo Uno R3, 4× MCP4725 DACs (via a TCA9548A mux), 3× ADS1115 ADCs, 9× MCP6002 op-amps, 1N4148 diodes, 1% resistors, SSD1306 OLED
-- Status: **network trained; circuit model (op-amp by op-amp, every resistor by position ID) matches it exactly with ideal parts; resistor picker next**
+- Status: **network trained; circuit model matches it exactly with ideal parts; instrument, ADC calibration, resistor jig and a one-neuron test board working; parts picked for every position (`data/build/placement.csv`); next: sorting the 10k resistors, then the Monte Carlo and full-netlist simulations before building layer 1**
 
 ## Repository layout
 | Path | Contents |
@@ -58,6 +58,7 @@ Each command writes one run folder to `data/raw/` (on the real Uno, with `KIRIS_
 
 ```sh
 python -m kiris.capture jig 20 --takes 3 --experiment Parts --notes "<position ID>; ..."  # one resistor in the jig
+python -m kiris.picker                                            # pick parts, write data/build/placement.csv
 python -m kiris.experiments.c0 run --power "laptop battery"     # ADC calibration run
 python -m kiris.experiments.c0 fit data/raw/C0_<...>             # write its calibration file
 python -m kiris.experiments.c0 compare data/raw/C0_<...>         # against the pinned file; changes nothing
