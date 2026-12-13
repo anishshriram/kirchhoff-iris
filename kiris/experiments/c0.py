@@ -18,6 +18,7 @@ written separately, on purpose, by `c0 fit` (kiris.experiments.c0_report).
     KIRIS_PORT=/dev/cu.usbmodem11301 .venv/bin/python -m kiris.experiments.c0 run \\
         --power "laptop battery"
     .venv/bin/python -m kiris.experiments.c0 fit data/raw/C0_<...>
+    .venv/bin/python -m kiris.experiments.c0 compare data/raw/C0_<...>
 """
 
 import argparse
@@ -158,7 +159,8 @@ def take_run(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """`c0 run` takes a run; `c0 fit RUN` writes the calibration file from a passing run."""
+    """`c0 run` takes a run; `c0 fit RUN` writes the calibration file from a passing run;
+    `c0 compare NEW` compares a run or file with the pinned one, writing no calibration."""
     parser = argparse.ArgumentParser(description="C0: ADC calibration against ADS #3 A3")
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run", help="take a C0 run (harness wired)")
@@ -172,9 +174,17 @@ def main(argv: list[str] | None = None) -> int:
     fit = commands.add_parser("fit", help="write data/calibration/C0/<run_id>.json")
     fit.add_argument("run", type=Path, help="the C0 run folder")
     fit.add_argument("--dir", type=Path, help="calibration folder (default data/calibration/C0)")
+    cmp = commands.add_parser("compare", help="compare a C0 run or file with the pinned file")
+    cmp.add_argument("new", type=Path, help="a C0 run folder or calibration file")
+    cmp.add_argument("--against", type=Path, help="older run or file (default: bench.json's pin)")
+    cmp.add_argument("--out", type=Path, help="results folder (default results/C0)")
     args = parser.parse_args(argv)
     if args.command == "run":
         return take_run(args)
+    if args.command == "compare":
+        from kiris.experiments import c0_compare  # analysis only when comparing
+
+        return c0_compare.compare_command(args.new, args.against, args.out)
     from kiris.experiments import c0_report  # analysis only when fitting
 
     return c0_report.fit_command(args.run, args.dir)
