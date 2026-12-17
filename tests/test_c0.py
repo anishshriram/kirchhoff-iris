@@ -25,6 +25,15 @@ def no_port(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("KIRIS_PORT", "")
 
 
+@pytest.fixture(autouse=True)
+def no_live_pin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Runs written to tmp folders aren't compared with the repo's live pin (bench.json).
+
+    Tests of the pinned check supply their own pin.
+    """
+    monkeypatch.setattr(c0_report, "pinned_for", lambda folder: None)
+
+
 def write(bench: FakeBench, plan: c0.Plan, root: Path, *, fake: bool = True) -> Path:
     """Acquire with the fake and write a run folder (fake=False: as if from the bench)."""
     instrument = FakeInstrument(bench)
