@@ -30,6 +30,8 @@ DAC_MUX_CHANNELS = (*INPUT_MUX_CHANNELS, SPARE_MUX_CHANNEL)
 MAX_ROUNDS = 10_000  # firmware limit for MEAS n and JIG n
 N_SLOTS = 4  # Q10: four conversion slots per MEAS round
 MAX_DISCARD = 3  # ORDER: conversions thrown away at each round start (firmware limit)
+DEFAULT_FIRST_SLOT = 0
+DEFAULT_DISCARD = 1  # DR-27: the firmware throws the first conversion of each round away
 _INT16 = (-32768, 32767)
 
 
@@ -205,7 +207,7 @@ def jig_command(rounds: int) -> str:
 def order_command(first_slot: int, discard: int) -> str:
     """`ORDER f d`: rounds start at slot f, after d thrown-away conversions (diagnostic).
 
-    Output order never changes; the Uno returns to `ORDER 0 0` on every reset.
+    Output order never changes; the Uno returns to `ORDER 0 1` (DR-27) on every reset.
     """
     if not 0 <= first_slot < N_SLOTS:
         raise ProtocolError(f"first slot {first_slot} outside 0-{N_SLOTS - 1}")

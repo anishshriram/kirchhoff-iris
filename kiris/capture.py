@@ -132,16 +132,14 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--first-slot",
         type=int,
-        default=0,
         choices=range(protocol.N_SLOTS),
         help="diagnostic: start each round at this slot (ORDER; default 0)",
     )
     parser.add_argument(
         "--discard",
         type=int,
-        default=0,
         choices=range(protocol.MAX_DISCARD + 1),
-        help="diagnostic: conversions thrown away at each round start (ORDER; default 0)",
+        help="conversions thrown away at each round start (ORDER; default 1, DR-27)",
     )
     parser.add_argument("--port", help="serial port (else KIRIS_PORT; neither: the fake)")
     parser.add_argument("--out", type=Path, help="parent folder (default data/raw/)")
@@ -167,9 +165,11 @@ def main(argv: list[str] | None = None, pause: Callable[[int], None] = _operator
     when = local_now()
     instrument = open_instrument(port)
     try:
-        if args.first_slot or args.discard:
-            # Only sent when asked, so firmware without ORDER still works; VER then shows it.
-            instrument.order(args.first_slot, args.discard)
+        if args.first_slot is not None or args.discard is not None:
+            # Only sent when asked, so the firmware default (DR-27) applies otherwise; VER shows it.
+            first = protocol.DEFAULT_FIRST_SLOT if args.first_slot is None else args.first_slot
+            discard = protocol.DEFAULT_DISCARD if args.discard is None else args.discard
+            instrument.order(first, discard)
         version = instrument.version()
 
         def take() -> Measurement:

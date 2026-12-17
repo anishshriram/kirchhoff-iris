@@ -106,8 +106,8 @@ class FakeFirmware:
         self._last_command_s = START_S
         self._busy_until = START_S
         self._failsafe_active = False
-        self._first_slot = 0  # ORDER (diagnostic): back to 0 0 on every reset, as the Uno
-        self._discard = 0
+        self._first_slot = protocol.DEFAULT_FIRST_SLOT  # ORDER: back to 0 1 on reset (DR-27)
+        self._discard = protocol.DEFAULT_DISCARD
         self._model = _model(self.bench) if self.bench.boards & {"L1", "L2"} else None
         self._out.append((START_S, f"READY {protocol.FIRMWARE_NAME} {self.bench.firmware_git}"))
 

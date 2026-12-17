@@ -8,8 +8,8 @@
 //   CH k v           -> OK CH                  DAC on mux channel k (spare = CH 6)
 //   PING             -> OK PING                keep-alive (DR-16)
 //   ORDER f d        -> OK ORDER               rounds start at slot f (0-3), after d
-//                       thrown-away conversions (0-3); 0 0 at start-up. Diagnostic
-//                       (2026-12-17); output order unchanged, shown by VER as order=f,d
+//                       thrown-away conversions (0-3); 0 1 at start-up (DR-27).
+//                       Output order unchanged; VER shows order=f,d
 //   VER              -> VER kirchhoff_iris <git> <settings>
 // Errors reply "ERR <reason>". "slow" counts conversions whose RDY pin didn't
 // fall within the timeout or that had to be polled. On start-up: "READY kirchhoff_iris
@@ -35,8 +35,8 @@ bool lineTooLong = false;
 uint32_t lastCommandMs = 0;
 uint32_t lastDacWriteMs = 0;
 bool failsafeActive = false;
-uint8_t firstSlot = 0;     // ORDER: back to 0 0 on every reset (opening the port resets)
-uint8_t discardCount = 0;
+uint8_t firstSlot = 0;  // ORDER: back to 0 DEFAULT_DISCARD on every reset (port open resets)
+uint8_t discardCount = DEFAULT_DISCARD;
 
 U8G2_SSD1306_128X64_NONAME_1_HW_I2C oled(U8G2_R0);  // Q13: page-buffer mode
 
