@@ -143,7 +143,14 @@ def test_fake_capture_cli_writes_results_then_refuses_filled_placement(
     for start in (1, 11, 21, 31):
         fake_run(tmp_path / "raw", monkeypatch, start, ratios[start - 1 : start + 9])
     placement_path = tmp_path / "placement.csv"
-    original = paths.PLACEMENT_CSV.read_text()
+    # Start from the live placement with the sorted-pack cells blank, as before the sort.
+    blank = [
+        replace(row, measured_ohms="", measured_run="")
+        if row.source == placement.SORTED_PACK
+        else row
+        for row in placement.read(paths.PLACEMENT_CSV)
+    ]
+    original = placement.to_text(blank)
     placement_path.write_text(original)
     out = tmp_path / "results"
     args = [
