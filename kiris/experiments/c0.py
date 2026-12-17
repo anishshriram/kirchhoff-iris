@@ -37,7 +37,7 @@ from kiris.instrument import Instrument, InstrumentError, Measurement, open_inst
 # VCC 4.9676 V, offset +3.5 mV). Exact volts don't matter: the fit is against A3.
 LEVEL_CODES = (822, 1131, 1440, 1749, 2058, 2368, 2677, 2986, 3295)
 SETTLE_ROUNDS = 5
-ROUNDS = 50  # owner, 2026-12-11: the target is 0.25 mV
+ROUNDS = 850  # owner, 2026-12-17: 2x hold-derived mean-noise margin under 0.25 mV
 HOLD_CODE = 2048
 HOLD_ROUNDS = 200
 EXPERIMENT = "C0"
