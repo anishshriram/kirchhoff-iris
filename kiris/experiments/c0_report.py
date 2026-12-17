@@ -171,9 +171,14 @@ def pinned_for(folder: Path) -> tuple[str, list[float]] | None:
     return path.stem, [float(g) for g in gains]
 
 
-def analyse_folder(folder: Path) -> C0Result:
+def analyse_folder(folder: Path, accept_pin_shift: bool = False) -> C0Result:
     """One C0 run folder with both DR-17 references: its predecessor and the pin."""
-    return analyse(*load(folder), reference=reference_for(folder), pinned=pinned_for(folder))
+    return analyse(
+        *load(folder),
+        reference=reference_for(folder),
+        pinned=pinned_for(folder),
+        accept_pin_shift=accept_pin_shift,
+    )
 
 
 def run(folder: Path, out: Path = RESULTS_C0) -> C0Result:
@@ -183,13 +188,18 @@ def run(folder: Path, out: Path = RESULTS_C0) -> C0Result:
     return result
 
 
-def fit_command(folder: Path, directory: Path | None = None) -> int:
-    """`c0 fit`: write the calibration file for a real, passing run; never overwrite."""
+def fit_command(folder: Path, directory: Path | None = None, accept_pin_shift: bool = False) -> int:
+    """`c0 fit`: write the calibration file for a real, passing run; never overwrite.
+
+    `accept_pin_shift` (owner only, DR-17 amendment) lets through a run whose only
+    failure is its distance from the pinned file; the file records that it did.
+    Re-pinning bench.json stays a separate, deliberate change (DR-20).
+    """
     meta = read_metadata(folder)
     if meta.get("fake"):
         print(f"c0: {folder.name} is fake data; no calibration written", file=sys.stderr)
         return 1
-    result = analyse_folder(folder)
+    result = analyse_folder(folder, accept_pin_shift)
     print(report(result))
     if not result.passed:
         print("c0: the run does not meet the checks; no calibration written", file=sys.stderr)

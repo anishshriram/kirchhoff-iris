@@ -8,8 +8,11 @@ STABILITY_LIMIT_PCT of the previous complete C0 run (passing or not).
 DR-17 amendment (owner, 2026-12-17): every chip's mean gain must also be within
 STABILITY_LIMIT_PCT of the pinned C0 file (DR-20), so run-to-run steps can't add up
 unnoticed. Fake runs have no pin to compare with (the pin describes the real bench).
+Only the owner's `c0 fit --accept-pin-shift` lets a run whose sole failure is the pin
+through, so a shift (DR-24's rewire) can be calibrated and then re-pinned.
 """
 
+import dataclasses
 from dataclasses import dataclass
 
 import numpy as np
@@ -32,6 +35,7 @@ class ChipRule:
     reason: str
     pinned_run: str | None = None
     pinned_change_pct: list[float] | None = None  # each chip's gain against the pinned file
+    pin_shift_accepted: bool = False  # owner's --accept-pin-shift let a pin failure through
 
 
 def _change_pct(chip: FloatArray, reference: list[float]) -> list[float]:
@@ -42,11 +46,13 @@ def chip_rule(
     chip: FloatArray,
     reference: tuple[str, list[float]] | None,
     pinned: tuple[str, list[float]] | None = None,
+    accept_pin_shift: bool = False,
 ) -> ChipRule:
     """The roadmap chip check, else DR-17 against the previous complete C0 run.
 
     `pinned` is the pinned C0 file's name and chip gains (DR-17 amendment); None for
-    fake runs, which skips that comparison.
+    fake runs, which skips that comparison. `accept_pin_shift` (owner only, `c0 fit`)
+    passes a run whose only failure is the pin, and records that it did.
     """
     others = chip[list(OTHER_CHIPS)]
     others_spread = float((np.max(others) - np.min(others)) / np.mean(others) * 100)
@@ -76,6 +82,16 @@ def chip_rule(
         )
     if pin_change is not None:
         pin_worst = max(abs(c) for c in pin_change)
+        if pin_worst > STABILITY_LIMIT_PCT and accept_pin_shift:
+            return dataclasses.replace(
+                rule(
+                    "DR-17",
+                    f"ADS #1 exempt; chip gains within {worst:.3f}% of {ref_run}; "
+                    f"{pin_worst:.3f}% from the pinned {pin_run}, accepted by the owner "
+                    "(--accept-pin-shift)",
+                ),
+                pin_shift_accepted=True,
+            )
         if pin_worst > STABILITY_LIMIT_PCT:
             return rule(
                 None,

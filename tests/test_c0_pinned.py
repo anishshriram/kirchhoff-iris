@@ -99,3 +99,42 @@ def test_rewire_run_fails_against_the_file_pinned_before_the_rewire() -> None:
     assert result.chip_rule.change_pct is not None
     assert max(abs(c) for c in result.chip_rule.change_pct) < STABILITY_LIMIT_PCT
     assert result.chip_rule.rule is None and "pinned" in result.chip_rule.reason
+
+
+def test_accept_pin_shift_passes_only_a_pin_failure() -> None:
+    rule = chip_rule(CHIP, ("prev", list(CHIP)), ("pin", shifted(-0.03)), accept_pin_shift=True)
+    assert rule.rule == "DR-17" and rule.pin_shift_accepted
+    assert "accepted by the owner" in rule.reason
+    moved = chip_rule(CHIP, ("prev", shifted(0.03)), ("pin", list(CHIP)), accept_pin_shift=True)
+    assert moved.rule is None and not moved.pin_shift_accepted
+    within = chip_rule(CHIP, ("prev", list(CHIP)), ("pin", list(CHIP)), accept_pin_shift=True)
+    assert within.rule == "DR-17" and not within.pin_shift_accepted
+
+
+def test_fit_with_accept_pin_shift_writes_and_records_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    second = two_runs(tmp_path / "raw")
+    gain = c0_analysis.analyse(*c0_analysis.load(second)).chip_gain
+    monkeypatch.setattr(
+        c0_report, "pinned_for", lambda folder: ("PIN", [g * (1 + 0.03 / 100) for g in gain])
+    )
+    cal_dir = tmp_path / "cal"
+    assert c0.main(["fit", str(second), "--dir", str(cal_dir)]) == 1
+    assert c0.main(["fit", str(second), "--dir", str(cal_dir), "--accept-pin-shift"]) == 0
+    doc = json.loads((cal_dir / f"{second.name}.json").read_text())
+    assert doc["pin_shift_accepted"] is True and doc["passed"] is True
+    assert doc["pinned_run"] == "PIN"
+
+
+def test_accept_pin_shift_does_not_rescue_a_moved_chip(tmp_path: Path) -> None:
+    moved = (1.003,) * 4 + (1.0003,) * 4 + (1.0,) * 4  # ADS #2 moves 0.03% run to run
+    second = two_runs(tmp_path / "raw", moved)
+    args = ["fit", str(second), "--dir", str(tmp_path / "cal"), "--accept-pin-shift"]
+    assert c0.main(args) == 1
+
+
+def test_results_never_accept_a_pin_shift() -> None:
+    """`make results` judges the rewire runs strictly; only `c0 fit` takes the flag."""
+    result = c0_report.analyse_folder(paths.RAW_DIR / "C0_2026-12-15T22-19")
+    assert not result.chip_rule.pin_shift_accepted
