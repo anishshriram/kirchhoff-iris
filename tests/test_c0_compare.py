@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from kiris import calibration
+from kiris import calibration, paths
 from kiris.convert import CHANNEL_NAMES
 from kiris.experiments import c0, c0_compare
 from kiris.experiments.bench_model import BENCH_FILE, pinned_calibration
@@ -65,6 +65,13 @@ def test_the_pinned_file_shows_ads1_high_and_the_a0_dip() -> None:
     assert 0.30 < result.ads1_high_new_pct < 0.34  # DR-17: 0.32%
     assert all(0.06 < v < 0.10 for v in result.a0_low_new_pct)  # 0.08%
     assert result.moved == []
+
+
+def test_pinned_run_passes_against_its_predecessor() -> None:
+    folder = paths.RAW_DIR / pinned_calibration().stem
+    run = c0_compare.from_run(folder)
+    assert run.passed  # DR-17: ADS #1's gain exemption needs the previous complete run
+    assert run.gain == pytest.approx(c0_compare.from_file(pinned_calibration()).gain)
 
 
 def test_compare_command_writes_results_and_no_calibration(
