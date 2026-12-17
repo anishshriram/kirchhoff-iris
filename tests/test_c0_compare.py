@@ -98,3 +98,26 @@ def test_compare_against_a_named_file(tmp_path: Path) -> None:
     assert code == 0
     doc = json.loads((tmp_path / pinned.stem / f"compare_{pinned.stem}.json").read_text())
     assert doc["moved"] == [] and doc["new_passed"] is True
+
+
+def test_chip_offset_change_is_flagged_over_one_millivolt() -> None:
+    """DR-26: a chip's mean offset change over 1 mV means re-fit and re-pin."""
+    ads1 = {n: 0.0069 for n in ("x1", "x2", "x3", "x4")}
+    ads2 = {n: 0.0005 for n in ("h1", "h2", "h3", "h4")}
+    result = compare(changed({}, {**ads1, **ads2, "ref": 0.005}), FLAT)
+    assert result.chip_offset_change_mv == pytest.approx([6.9, 0.5, 0.0])
+    assert result.chip_offset_range_mv[0] == pytest.approx([6.9, 6.9])
+    assert result.chip_offset_moved == ["ADS #1"]  # ref (A3) is left out of ADS #3
+    text = c0_compare.report(result)
+    assert "ADS #1 offset +6.90 mV (channels +6.90..+6.90; reads 6.90 mV lower)  OVER 1 mV" in text
+    assert "ADS #2 offset +0.50 mV (channels +0.50..+0.50; reads 0.50 mV lower)\n" in text
+
+
+def test_the_rewire_moved_ads1_and_ads2_offsets() -> None:
+    """C0 22-33 (after the E rewire) against 22-25: ADS #1 and #2 read about 3 mV higher."""
+    new = c0_compare.from_run(paths.RAW_DIR / "C0_2026-12-15T22-33")
+    old = c0_compare.from_file(calibration.C0_DIR / "C0_2026-12-11T22-25.json")
+    result = compare(new, old)
+    assert result.chip_offset_moved == ["ADS #1", "ADS #2"]
+    assert all(-3.5 < v < -2.5 for v in result.chip_offset_change_mv[:2])  # correction down
+    assert abs(result.chip_offset_change_mv[2]) < 1.0
