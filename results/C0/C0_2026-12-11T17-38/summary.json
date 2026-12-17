@@ -509,7 +509,13 @@
     "others_spread_pct": 0.016313449266474322,
     "reference_run": null,
     "change_pct": null,
-    "reason": "DR-17 needs a previous complete C0 run; take a second run"
+    "reason": "DR-17 needs a previous complete C0 run; take a second run",
+    "pinned_run": "C0_2026-12-11T22-25",
+    "pinned_change_pct": [
+      0.008793624723175861,
+      0.006805926595100366,
+      0.002620976323665921
+    ]
   },
   "passed": false,
   "settle_shift_mv": [

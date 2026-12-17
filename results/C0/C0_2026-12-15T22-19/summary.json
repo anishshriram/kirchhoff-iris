@@ -505,7 +505,7 @@
   ],
   "chip_pass": false,
   "chip_rule": {
-    "rule": "DR-17",
+    "rule": null,
     "others_spread_pct": 0.018759473406280175,
     "reference_run": "C0_2026-12-15T22-13",
     "change_pct": [
@@ -513,7 +513,13 @@
       -0.003680364541006962,
       -0.0028273579751210668
     ],
-    "reason": "ADS #1 exempt; chip gains within 0.007% of C0_2026-12-15T22-13"
+    "reason": "a chip gain is 0.029% from the pinned C0_2026-12-11T22-25 (DR-17 limit 0.02%)",
+    "pinned_run": "C0_2026-12-11T22-25",
+    "pinned_change_pct": [
+      0.028950633685497083,
+      0.01760011481246829,
+      0.010968390473548455
+    ]
   },
   "passed": false,
   "settle_shift_mv": [
