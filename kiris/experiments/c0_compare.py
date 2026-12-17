@@ -23,8 +23,8 @@ import numpy as np
 
 from kiris import calibration, paths
 from kiris.convert import CHANNEL_NAMES, REF_INDEX, FloatArray
-from kiris.experiments.c0_analysis import CHIPS, RESIDUAL_LIMIT_MV, analyse, load
-from kiris.experiments.c0_report import reference_for
+from kiris.experiments.c0_analysis import CHIPS, RESIDUAL_LIMIT_MV
+from kiris.experiments.c0_report import analyse_folder
 
 LEVELS_V = (1.0, 2.5, 4.0)  # C0's range (Q11) and its middle
 MOVED_AT_V = 2.5
@@ -122,7 +122,7 @@ def from_file(path: Path) -> Cal:
 
 def from_run(folder: Path) -> Cal:
     """A C0 run folder, fitted afresh; it may not pass, which the report says."""
-    result = analyse(*load(folder), reference=reference_for(folder))
+    result = analyse_folder(folder)
     return Cal(folder.name, tuple(result.gain), tuple(result.offset_volts), result.passed)
 
 

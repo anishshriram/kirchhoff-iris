@@ -5,6 +5,9 @@ CHIP_GAIN_LIMIT_PCT. ADS #1 reads 0.32% high, stably (C0 17-38 and 22-25), so DR
 (owner, 2026-12-11) lets a run pass when only that check fails, provided ADS #2 and #3
 still agree within CHIP_GAIN_LIMIT_PCT and every chip's mean gain is within
 STABILITY_LIMIT_PCT of the previous complete C0 run (passing or not).
+DR-17 amendment (owner, 2026-12-17): every chip's mean gain must also be within
+STABILITY_LIMIT_PCT of the pinned C0 file (DR-20), so run-to-run steps can't add up
+unnoticed. Fake runs have no pin to compare with (the pin describes the real bench).
 """
 
 from dataclasses import dataclass
@@ -15,7 +18,7 @@ from kiris.convert import FloatArray
 
 CHIP_GAIN_LIMIT_PCT = 0.15
 OTHER_CHIPS = (1, 2)  # ADS #2 and #3 are still held to CHIP_GAIN_LIMIT_PCT; #1 is exempt
-STABILITY_LIMIT_PCT = 0.02  # each chip's gain against the previous complete C0 run
+STABILITY_LIMIT_PCT = 0.02  # each chip's gain against the previous run and the pinned file
 
 
 @dataclass(frozen=True)
@@ -27,34 +30,61 @@ class ChipRule:
     reference_run: str | None
     change_pct: list[float] | None  # each chip's gain against the reference run
     reason: str
+    pinned_run: str | None = None
+    pinned_change_pct: list[float] | None = None  # each chip's gain against the pinned file
 
 
-def chip_rule(chip: FloatArray, reference: tuple[str, list[float]] | None) -> ChipRule:
-    """The roadmap chip check, else DR-17 against the previous complete C0 run."""
+def _change_pct(chip: FloatArray, reference: list[float]) -> list[float]:
+    return [float((g - r) / r * 100) for g, r in zip(chip, reference, strict=True)]
+
+
+def chip_rule(
+    chip: FloatArray,
+    reference: tuple[str, list[float]] | None,
+    pinned: tuple[str, list[float]] | None = None,
+) -> ChipRule:
+    """The roadmap chip check, else DR-17 against the previous complete C0 run.
+
+    `pinned` is the pinned C0 file's name and chip gains (DR-17 amendment); None for
+    fake runs, which skips that comparison.
+    """
     others = chip[list(OTHER_CHIPS)]
     others_spread = float((np.max(others) - np.min(others)) / np.mean(others) * 100)
     spread = float((np.max(chip) - np.min(chip)) / np.mean(chip) * 100)
     ref_run = reference[0] if reference else None
-    change = (
-        [float((g - r) / r * 100) for g, r in zip(chip, reference[1], strict=True)]
-        if reference
-        else None
-    )
+    change = _change_pct(chip, reference[1]) if reference else None
+    pin_run = pinned[0] if pinned else None
+    pin_change = _change_pct(chip, pinned[1]) if pinned else None
+
+    def rule(name: str | None, reason: str) -> ChipRule:
+        return ChipRule(name, others_spread, ref_run, change, reason, pin_run, pin_change)
+
     if spread <= CHIP_GAIN_LIMIT_PCT:
-        return ChipRule("roadmap", others_spread, ref_run, change, "chip spread within the limit")
+        return rule("roadmap", "chip spread within the limit")
     if others_spread > CHIP_GAIN_LIMIT_PCT:
-        reason = (
-            f"ADS #2 and #3 differ by {others_spread:.3f}% (DR-17 limit {CHIP_GAIN_LIMIT_PCT}%)"
+        return rule(
+            None,
+            f"ADS #2 and #3 differ by {others_spread:.3f}% (DR-17 limit {CHIP_GAIN_LIMIT_PCT}%)",
         )
-        return ChipRule(None, others_spread, ref_run, change, reason)
     if change is None:
-        reason = "DR-17 needs a previous complete C0 run; take a second run"
-        return ChipRule(None, others_spread, None, None, reason)
+        return rule(None, "DR-17 needs a previous complete C0 run; take a second run")
     worst = max(abs(c) for c in change)
     if worst > STABILITY_LIMIT_PCT:
-        reason = (
-            f"a chip gain moved {worst:.3f}% since {ref_run} (DR-17 limit {STABILITY_LIMIT_PCT}%)"
+        return rule(
+            None,
+            f"a chip gain moved {worst:.3f}% since {ref_run} (DR-17 limit {STABILITY_LIMIT_PCT}%)",
         )
-        return ChipRule(None, others_spread, ref_run, change, reason)
-    reason = f"ADS #1 exempt; chip gains within {worst:.3f}% of {ref_run}"
-    return ChipRule("DR-17", others_spread, ref_run, change, reason)
+    if pin_change is not None:
+        pin_worst = max(abs(c) for c in pin_change)
+        if pin_worst > STABILITY_LIMIT_PCT:
+            return rule(
+                None,
+                f"a chip gain is {pin_worst:.3f}% from the pinned {pin_run} "
+                f"(DR-17 limit {STABILITY_LIMIT_PCT}%)",
+            )
+        return rule(
+            "DR-17",
+            f"ADS #1 exempt; chip gains within {worst:.3f}% of {ref_run} "
+            f"and {pin_worst:.3f}% of the pinned {pin_run}",
+        )
+    return rule("DR-17", f"ADS #1 exempt; chip gains within {worst:.3f}% of {ref_run}")
