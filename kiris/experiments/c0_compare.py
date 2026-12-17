@@ -1,5 +1,7 @@
 """Compare a new C0 calibration with an older one, channel by channel (Q11, DR-17, DR-20).
 
+Each chip's mean offset change is flagged over CHIP_OFFSET_LIMIT_MV (DR-26: then
+re-fit and re-pin before other runs; report only, the exit code doesn't change).
 Made for the C0 repeat after board E's rewire (2026-12-13): which channels moved,
 by how much, and whether ADS #1's high gain and the A0 slot dip (DR-17) are still
 there. Nothing here writes a calibration file or changes the pin in
@@ -28,6 +30,7 @@ from kiris.experiments.c0_report import analyse_folder
 
 LEVELS_V = (1.0, 2.5, 4.0)  # C0's range (Q11) and its middle
 MOVED_AT_V = 2.5
+CHIP_OFFSET_LIMIT_MV = 1.0  # DR-26: a chip offset moved more than this means re-fit and re-pin
 RESULTS_C0 = paths.RESULTS_DIR / "C0"
 
 
@@ -61,6 +64,9 @@ class C0Comparison:
     ads1_high_new_pct: float
     a0_low_old_pct: list[float]  # per chip: A0 against the mean of A1-A3
     a0_low_new_pct: list[float]
+    chip_offset_change_mv: list[float]  # DR-26: per chip, mean change of the offset correction
+    chip_offset_range_mv: list[list[float]]  # per chip, [smallest, largest] channel change
+    chip_offset_moved: list[str]  # chips over CHIP_OFFSET_LIMIT_MV
 
 
 def _chips(gain: FloatArray) -> FloatArray:
@@ -81,6 +87,16 @@ def a0_low_pct(gain: FloatArray) -> list[float]:
     return [float((gain[c[0]] / np.mean(gain[list(c[1:])]) - 1) * 100) for c in CHIPS]
 
 
+def chip_offsets(d_offset_mv: FloatArray) -> tuple[list[float], list[list[float]]]:
+    """DR-26: each chip's mean offset change and its channels' range; A3 (ref) left out."""
+    means, ranges = [], []
+    for c in CHIPS:
+        k = [i for i in c if i != REF_INDEX]
+        means.append(float(np.mean(d_offset_mv[k])))
+        ranges.append([float(np.min(d_offset_mv[k])), float(np.max(d_offset_mv[k]))])
+    return means, ranges
+
+
 def compare(new: Cal, old: Cal) -> C0Comparison:
     """Every change from `old` to `new` (pure)."""
     g_new, g_old = np.array(new.gain), np.array(old.gain)
@@ -89,6 +105,7 @@ def compare(new: Cal, old: Cal) -> C0Comparison:
     at_level = [(d_gain * v + d_offset) * 1e3 for v in LEVELS_V]
     mid = (d_gain * MOVED_AT_V + d_offset) * 1e3
     chip_old, chip_new = _chips(g_old), _chips(g_new)
+    off_mean, off_range = chip_offsets(d_offset * 1e3)
     return C0Comparison(
         new=new.name,
         old=old.name,
@@ -110,6 +127,11 @@ def compare(new: Cal, old: Cal) -> C0Comparison:
         ads1_high_new_pct=ads1_high_pct(g_new),
         a0_low_old_pct=a0_low_pct(g_old),
         a0_low_new_pct=a0_low_pct(g_new),
+        chip_offset_change_mv=off_mean,
+        chip_offset_range_mv=off_range,
+        chip_offset_moved=[
+            f"ADS #{i + 1}" for i, v in enumerate(off_mean) if abs(v) > CHIP_OFFSET_LIMIT_MV
+        ],
     )
 
 
@@ -162,6 +184,15 @@ def report(result: C0Comparison) -> str:
             f"  ADS #{i + 1} mean gain {result.chip_gain_old[i]:.5f} -> "
             f"{result.chip_gain_new[i]:.5f} ({result.chip_gain_change_pct[i]:+.3f}%); "
             f"A0 low {result.a0_low_old_pct[i]:+.3f}% -> {result.a0_low_new_pct[i]:+.3f}%"
+        )
+    for i, (mean, (lo, hi)) in enumerate(
+        zip(result.chip_offset_change_mv, result.chip_offset_range_mv, strict=True)
+    ):
+        flag = f"  OVER {CHIP_OFFSET_LIMIT_MV:g} mV" if abs(mean) > CHIP_OFFSET_LIMIT_MV else ""
+        way = "higher" if mean < 0 else "lower"  # a correction down means the chip reads up
+        lines.append(
+            f"  ADS #{i + 1} offset {mean:+.2f} mV (channels {lo:+.2f}..{hi:+.2f}; "
+            f"reads {abs(mean):.2f} mV {way}){flag}"
         )
     lines.append(
         f"  ADS #1 high against #2/#3: {result.ads1_high_old_pct:+.3f}% -> "
