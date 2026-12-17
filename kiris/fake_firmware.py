@@ -106,6 +106,8 @@ class FakeFirmware:
         self._last_command_s = START_S
         self._busy_until = START_S
         self._failsafe_active = False
+        self._first_slot = 0  # ORDER (diagnostic): back to 0 0 on every reset, as the Uno
+        self._discard = 0
         self._model = _model(self.bench) if self.bench.boards & {"L1", "L2"} else None
         self._out.append((START_S, f"READY {protocol.FIRMWARE_NAME} {self.bench.firmware_git}"))
 
@@ -166,6 +168,7 @@ class FakeFirmware:
             "JIG": lambda a: self._measure(a, jig=True),
             "PING": lambda a: self._emit("ERR PING takes no arguments" if a else "OK PING"),
             "VER": lambda _a: self._emit(self._version()),
+            "ORDER": self._order,
         }
         if name not in handlers:
             if name:
@@ -179,8 +182,16 @@ class FakeFirmware:
         return (
             f"VER {protocol.FIRMWARE_NAME} {self.bench.firmware_git} i2c_hz=100000 gain=1 "
             f"sps=128 settle_ms=5 failsafe_ms={round(self.bench.failsafe_s * 1000)} "
-            f"dac_mux={mux}"
+            f"order={self._first_slot},{self._discard} dac_mux={mux}"
         )
+
+    def _order(self, args: list[str]) -> None:
+        values = self._unsigned(args, protocol.N_SLOTS - 1)
+        if values is None or len(values) != 2 or values[1] > protocol.MAX_DISCARD:
+            self._emit("ERR ORDER needs a first slot 0-3 and a discard count 0-3")
+            return
+        self._first_slot, self._discard = values
+        self._emit("OK ORDER")
 
     @staticmethod
     def _unsigned(tokens: list[str], maximum: int) -> list[int] | None:
@@ -219,7 +230,9 @@ class FakeFirmware:
         round_s = JIG_ROUND_S if jig else MEAS_ROUND_S
         # Q10: a MEAS round converts channel k on all 3 chips at once, k = 0..3 in turn;
         # a JIG round converts A0, A1, A2 in turn. Each sees the ripple at its own time.
-        slot = np.arange(3) / 3 if jig else (np.arange(N_CHANNELS) % 4) / 4
+        n = 3 if jig else protocol.N_SLOTS
+        position = (np.arange(n if jig else N_CHANNELS) % n - self._first_slot % n) % n
+        slot = (position + self._discard) / (n + self._discard)  # ORDER moves each slot in time
         now = self.time_s  # lines appear as rounds finish; the reader's clock catches up
         for r in range(rounds):
             if self.bench.error_after_rounds is not None and r == self.bench.error_after_rounds:

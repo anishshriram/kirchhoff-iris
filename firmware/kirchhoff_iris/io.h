@@ -19,10 +19,15 @@ bool setDac(uint8_t dac, uint16_t code);
 bool setAllDacsMid();
 
 // One round of Q10's simultaneous conversions: channel k on all three ADS at
-// once, for k = 0..3. codes[chip * 4 + k] gets the raw code. `slowRdy` counts
-// conversions whose RDY pin never fell within RDY_TIMEOUT_MS or whose OS bit
-// had to be polled.
-bool measureRound(int16_t codes[N_ADS * N_ADS_CHANNELS], uint16_t &slowRdy);
+// once, for every k, starting at `firstSlot` and wrapping (0, 1, 2, 3 by default).
+// `discard` conversions of the first slot run first and are thrown away. Either
+// way codes[chip * 4 + k] gets channel k's raw code, so the output order never
+// changes. `slowRdy` counts conversions whose RDY pin never fell within
+// RDY_TIMEOUT_MS or whose OS bit had to be polled, discarded ones included.
+bool measureRound(int16_t codes[N_ADS * N_ADS_CHANNELS], uint16_t &slowRdy, uint8_t firstSlot,
+                  uint8_t discard);
 
-// The jig (Q7): ADS #3 A0-A2 one after another. codes gets 3 raw codes.
-bool measureJig(int16_t codes[N_JIG_CHANNELS], uint16_t &slowRdy);
+// The jig (Q7): ADS #3 A0-A2 one after another, starting at `firstSlot` modulo 3,
+// after `discard` thrown-away conversions. codes gets 3 raw codes in A0-A2 order.
+bool measureJig(int16_t codes[N_JIG_CHANNELS], uint16_t &slowRdy, uint8_t firstSlot,
+                uint8_t discard);
