@@ -7,6 +7,9 @@
 //   JIG n            -> n x "J <3 codes>", then "END JIG n slow"   (ADS #3 A0-A2)
 //   CH k v           -> OK CH                  DAC on mux channel k (spare = CH 6)
 //   PING             -> OK PING                keep-alive (DR-16)
+//   ORDER f d        -> OK ORDER               rounds start at slot f (0-3), after d
+//                       thrown-away conversions (0-3); 0 1 at start-up (DR-27).
+//                       Output order unchanged; VER shows order=f,d
 //   VER              -> VER kirchhoff_iris <git> <settings>
 // Errors reply "ERR <reason>". "slow" counts conversions whose RDY pin didn't
 // fall within the timeout or that had to be polled. On start-up: "READY kirchhoff_iris
@@ -32,6 +35,8 @@ bool lineTooLong = false;
 uint32_t lastCommandMs = 0;
 uint32_t lastDacWriteMs = 0;
 bool failsafeActive = false;
+uint8_t firstSlot = 0;  // ORDER: back to 0 DEFAULT_DISCARD on every reset (port open resets)
+uint8_t discardCount = DEFAULT_DISCARD;
 
 U8G2_SSD1306_128X64_NONAME_1_HW_I2C oled(U8G2_R0);  // Q13: page-buffer mode
 
@@ -104,6 +109,19 @@ void commandCh() {
   reply(ok ? F("OK CH") : F("ERR DAC write failed"));
 }
 
+void commandOrder() {
+  uint16_t first = 0;
+  uint16_t discard = 0;
+  if (!parseUnsigned(strtok(nullptr, " "), N_ADS_CHANNELS - 1, first) ||
+      !parseUnsigned(strtok(nullptr, " "), MAX_DISCARD, discard) || !noMoreTokens()) {
+    reply(F("ERR ORDER needs a first slot 0-3 and a discard count 0-3"));
+    return;
+  }
+  firstSlot = static_cast<uint8_t>(first);
+  discardCount = static_cast<uint8_t>(discard);
+  reply(F("OK ORDER"));
+}
+
 void waitForSettle() {
   while (millis() - lastDacWriteMs < SETTLE_MS) {
   }
@@ -117,8 +135,9 @@ void printCodes(char tag, const int16_t *codes, uint8_t count) {
   }
   Serial.println();
   // Q10: a MEAS line (~75 bytes) overflows the 64-byte TX buffer; finish sending it so
-  // no serial traffic overlaps the next round's conversions. (This did not cure the A0
-  // slot reading 0.08% low, so serial traffic is not that dip's cause; C0 absorbs it.)
+  // no serial traffic from this chip overlaps the next round's conversions. The USB
+  // chip still forwards the line afterwards; whether that disturbs the first slot is
+  // what ORDER tests (2026-12-17).
   Serial.flush();
 }
 
@@ -133,7 +152,8 @@ void commandMeasure(bool jig) {
   uint16_t slow = 0;
   int16_t codes[N_ADS * N_ADS_CHANNELS];
   for (uint16_t r = 0; r < rounds; r++) {
-    const bool ok = jig ? measureJig(codes, slow) : measureRound(codes, slow);
+    const bool ok = jig ? measureJig(codes, slow, firstSlot, discardCount)
+                        : measureRound(codes, slow, firstSlot, discardCount);
     if (!ok) {
       reply(F("ERR ADC read failed"));
       return;
@@ -161,6 +181,10 @@ void commandVersion() {
   Serial.print(SETTLE_MS);
   Serial.print(F(" failsafe_ms="));
   Serial.print(FAILSAFE_MS);
+  Serial.print(F(" order="));
+  Serial.print(firstSlot);
+  Serial.print(',');
+  Serial.print(discardCount);
   Serial.print(F(" dac_mux="));
   for (uint8_t d = 0; d < N_DACS; d++) {
     Serial.print(DAC_MUX_CHANNEL[d]);
@@ -183,6 +207,8 @@ bool runCommand(char *text) {
     commandMeasure(true);
   } else if (strcmp(name, "CH") == 0) {
     commandCh();
+  } else if (strcmp(name, "ORDER") == 0) {
+    commandOrder();
   } else if (strcmp(name, "PING") == 0) {
     reply(noMoreTokens() ? F("OK PING") : F("ERR PING takes no arguments"));
   } else if (strcmp(name, "VER") == 0) {

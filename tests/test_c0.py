@@ -25,6 +25,15 @@ def no_port(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("KIRIS_PORT", "")
 
 
+@pytest.fixture(autouse=True)
+def no_live_pin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Runs written to tmp folders aren't compared with the repo's live pin (bench.json).
+
+    Tests of the pinned check supply their own pin.
+    """
+    monkeypatch.setattr(c0_report, "pinned_for", lambda folder: None)
+
+
 def write(bench: FakeBench, plan: c0.Plan, root: Path, *, fake: bool = True) -> Path:
     """Acquire with the fake and write a run folder (fake=False: as if from the bench)."""
     instrument = FakeInstrument(bench)
@@ -52,7 +61,8 @@ def analysed(bench: FakeBench, plan: c0.Plan = SMALL) -> c0_analysis.C0Result:
 def test_plan_sequence_and_round_trip() -> None:
     plan = c0.Plan()
     assert plan.sequence == c0.LEVEL_CODES + c0.LEVEL_CODES[::-1]
-    assert plan.hold_take == 37 and plan.rounds == 50 and plan.settle_rounds == 5
+    assert plan.hold_take == 37 and plan.rounds == 850 and plan.settle_rounds == 5
+    assert plan.hold_rounds == 200
     assert c0.Plan.from_json(plan.to_json()) == plan
     assert max(plan.levels) * 4.97 / 4096 < 4.096  # under the GAIN_ONE ceiling (Q10)
 
