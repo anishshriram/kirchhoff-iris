@@ -39,6 +39,7 @@ const uint16_t SETTLE_MS = 5;       // Q10: wait after each DAC update before co
 const uint32_t FAILSAFE_MS = 3000;  // DR-16: no command for 3 s -> all DACs to 2048
 const uint16_t RDY_TIMEOUT_MS = 20; // a 128 SPS conversion takes about 7.8 ms
 const uint16_t MAX_ROUNDS = 10000;  // upper limit for MEAS n and JIG n
+const uint8_t MAX_DISCARD = 3;      // ORDER: conversions thrown away at each round start
 
 // Q10: GAIN_ONE (+/-4.096 V), 128 SPS, single shot. Settings shown by VER.
 const uint8_t ADC_GAIN = 1;

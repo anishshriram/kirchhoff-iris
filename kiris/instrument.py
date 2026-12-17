@@ -187,6 +187,10 @@ class Instrument:
             pass
         return reply
 
+    def order(self, first_slot: int, discard: int) -> None:
+        """`ORDER f d`: the slot-order diagnostic; lasts until the Uno resets."""
+        self._ok(protocol.order_command(first_slot, discard), "ORDER")
+
     def ping(self) -> None:
         """`PING`: restarts the fail-safe timer (DR-16)."""
         self._ok(protocol.PING, "PING")

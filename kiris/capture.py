@@ -4,6 +4,7 @@ Examples (real Uno only with KIRIS_PORT or --port; otherwise the fake):
 
     python -m kiris.capture jig 20 --code 2500 --takes 20 --experiment E0 --power "laptop battery"
     python -m kiris.capture meas 10 --set 2048 2048 2048 2048 --experiment E1 --power charger
+    python -m kiris.capture meas 200 --set 1638 2048 2048 2048 --first-slot 1 --experiment SLOT ...
 
 Each take sends its DAC setting and the measure command back to back (DR-16), so
 the 3 s fail-safe can't fire in between; between takes the operator may take as
@@ -128,6 +129,20 @@ def _parser() -> argparse.ArgumentParser:
         "--boards", nargs="+", choices=runs.BOARDS, help="boards present (required on the real Uno)"
     )
     parser.add_argument("--notes", default="")
+    parser.add_argument(
+        "--first-slot",
+        type=int,
+        default=0,
+        choices=range(protocol.N_SLOTS),
+        help="diagnostic: start each round at this slot (ORDER; default 0)",
+    )
+    parser.add_argument(
+        "--discard",
+        type=int,
+        default=0,
+        choices=range(protocol.MAX_DISCARD + 1),
+        help="diagnostic: conversions thrown away at each round start (ORDER; default 0)",
+    )
     parser.add_argument("--port", help="serial port (else KIRIS_PORT; neither: the fake)")
     parser.add_argument("--out", type=Path, help="parent folder (default data/raw/)")
     return parser
@@ -152,6 +167,9 @@ def main(argv: list[str] | None = None, pause: Callable[[int], None] = _operator
     when = local_now()
     instrument = open_instrument(port)
     try:
+        if args.first_slot or args.discard:
+            # Only sent when asked, so firmware without ORDER still works; VER then shows it.
+            instrument.order(args.first_slot, args.discard)
         version = instrument.version()
 
         def take() -> Measurement:

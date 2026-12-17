@@ -159,15 +159,31 @@ bool setAllDacsMid() {
   return ok;
 }
 
-bool measureRound(int16_t codes[N_ADS * N_ADS_CHANNELS], uint16_t &slowRdy) {
-  for (uint8_t k = 0; k < N_ADS_CHANNELS; k++) {
-    for (uint8_t c = 0; c < N_ADS; c++) {
-      if (!adsStart(c, k)) {
-        return false;
-      }
+// Channel k on chips [first, first + count) at once; round[c] gets chip c's code.
+bool convertSlot(uint8_t first, uint8_t count, uint8_t k, int16_t *round, uint16_t &slowRdy) {
+  for (uint8_t c = first; c < first + count; c++) {
+    if (!adsStart(c, k)) {
+      return false;
     }
-    int16_t round[N_ADS];
-    if (!waitAndRead(0, N_ADS, round, slowRdy)) {
+  }
+  return waitAndRead(first, count, round, slowRdy);
+}
+
+// Slot-order diagnostic (2026-12-17): the first conversion of every round reads
+// about 3 mV off on every chip (C0 A0 slot dip; C1 14-50/14-57). Starting rounds at
+// another slot, or throwing conversions away first, shows whether the error
+// belongs to the A0 input or to the start of the round.
+bool measureRound(int16_t codes[N_ADS * N_ADS_CHANNELS], uint16_t &slowRdy, uint8_t firstSlot,
+                  uint8_t discard) {
+  int16_t round[N_ADS];
+  for (uint8_t i = 0; i < discard; i++) {
+    if (!convertSlot(0, N_ADS, firstSlot, round, slowRdy)) {
+      return false;
+    }
+  }
+  for (uint8_t n = 0; n < N_ADS_CHANNELS; n++) {
+    const uint8_t k = (firstSlot + n) % N_ADS_CHANNELS;
+    if (!convertSlot(0, N_ADS, k, round, slowRdy)) {
       return false;
     }
     for (uint8_t c = 0; c < N_ADS; c++) {
@@ -177,9 +193,18 @@ bool measureRound(int16_t codes[N_ADS * N_ADS_CHANNELS], uint16_t &slowRdy) {
   return true;
 }
 
-bool measureJig(int16_t codes[N_JIG_CHANNELS], uint16_t &slowRdy) {
-  for (uint8_t k = 0; k < N_JIG_CHANNELS; k++) {
-    if (!adsStart(JIG_ADS, k) || !waitAndRead(JIG_ADS, 1, &codes[k], slowRdy)) {
+bool measureJig(int16_t codes[N_JIG_CHANNELS], uint16_t &slowRdy, uint8_t firstSlot,
+                uint8_t discard) {
+  const uint8_t start = firstSlot % N_JIG_CHANNELS;
+  int16_t thrown = 0;
+  for (uint8_t i = 0; i < discard; i++) {
+    if (!convertSlot(JIG_ADS, 1, start, &thrown, slowRdy)) {
+      return false;
+    }
+  }
+  for (uint8_t n = 0; n < N_JIG_CHANNELS; n++) {
+    const uint8_t k = (start + n) % N_JIG_CHANNELS;
+    if (!convertSlot(JIG_ADS, 1, k, &codes[k], slowRdy)) {
       return false;
     }
   }
