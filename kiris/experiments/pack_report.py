@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from kiris.experiments.pack import Assignment, Selection
 
 GOLD_NOMINAL_OHMS = 10_000.0  # C2: the model uses ratios; this is the GOLD nominal value
-BAG_COLUMNS = ("bag", "part_number", "ratio", "ohms", "run", "take")
+BAG_COLUMNS = ("bag", "part_number", "ratio", "ohms", "run", "take", "remeasure")
 
 
 def _bag_text(selection: Selection) -> str:
@@ -31,6 +31,7 @@ def _bag_text(selection: Selection) -> str:
                 "ohms": f"{reading.ratio * GOLD_NOMINAL_OHMS:.6f}",
                 "run": reading.run,
                 "take": reading.take,
+                "remeasure": reading.remeasure or "",
             }
         )
     return buffer.getvalue()
@@ -47,6 +48,8 @@ def _summary_text(selection: Selection) -> str:
             "ohms": reading.ratio * GOLD_NOMINAL_OHMS,
             "run": reading.run,
             "take": reading.take,
+            "round_sd_percent": reading.round_sd_percent,
+            "remeasure": reading.remeasure,
         }
 
     summary = {
@@ -58,6 +61,11 @@ def _summary_text(selection: Selection) -> str:
             for r in selection.excluded
         ],
         "max_pair_mismatch_percent": selection.max_pair_mismatch_percent,
+        "remeasure": [
+            {"bag": a.bag, "part_number": a.reading.number, "reason": a.reading.remeasure}
+            for a in selection.assignments
+            if a.reading.remeasure is not None
+        ],
         "assignments": [record(a) for a in selection.assignments],
     }
     return json.dumps(summary, indent=2) + "\n"

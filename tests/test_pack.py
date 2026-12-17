@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from kiris import capture, paths, placement
+from kiris import capture, paths, placement, results
 from kiris.experiments import pack
 from kiris.fake_firmware import FakeBench
 from kiris.instrument import FakeInstrument, open_instrument
@@ -201,3 +201,75 @@ def test_cli_refuses_protected_output_dirs(tmp_path: Path) -> None:
         pack.main(["select", "--raw-dir", str(tmp_path), "--out-dir", str(paths.CALIBRATION_DIR)])
         == 1
     )
+
+
+@pytest.mark.parametrize("mapping", ["#k", "#(10+k)", "#(NN-1+k)"])
+def test_take_mapping_forms_are_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mapping: str
+) -> None:
+    start = 1 if mapping == "#k" else 11
+    notes = (
+        f"10k pack #{start:02d}-#{start + 1:02d}; take k = part {mapping}; "
+        "jig h10/h15; DR-21: by the leads, 3 min wait"
+    )
+    run = fake_run(tmp_path, monkeypatch, start, [1.0, 1.01], notes=notes)
+    with pytest.raises(pack.PackError, match="missing part readings"):
+        pack.load_readings([run])  # the notes parse; only the other 38 parts are missing
+
+
+def test_take_mapping_offset_must_match_the_range(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    notes = "10k pack #11-#12; take k = part #(20+k); jig h10/h15; by the leads, 3 min wait"
+    run = fake_run(tmp_path, monkeypatch, 11, [1.0, 1.01], notes=notes)
+    with pytest.raises(pack.PackError, match=r"#\(20\+k\) does not start at part #11"):
+        pack.load_readings([run])
+
+
+def test_remeasure_flags_reach_chosen_parts_and_outputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ratios = paired_ratios()
+    folders = [
+        fake_run(tmp_path / "raw", monkeypatch, start, ratios[start - 1 : start + 9])
+        for start in (1, 11, 21, 31)
+    ]
+    flags_file = tmp_path / "remeasure.json"
+    flags_file.write_text(json.dumps({folders[0].name: {"takes": [1, 3], "reason": "charger"}}))
+    flags = pack.load_remeasure(flags_file)
+    assert flags == {folders[0].name: {1: "charger", 3: "charger"}}
+    loaded = pack.load_readings(folders, flags)
+    assert [n for n, r in loaded.items() if r.remeasure] == [1, 3]
+    assert all(r.round_sd_percent >= 0 for r in loaded.values())
+    out = tmp_path / "results"
+    args = ["select", "--raw-dir", str(tmp_path / "raw"), "--out-dir", str(out)]
+    assert pack.main([*args, "--remeasure", str(flags_file)]) == 0
+    summary = json.loads((out / "summary.json").read_text())
+    chosen = {a["part_number"] for a in summary["assignments"]}
+    expected = sorted(chosen & {1, 3})
+    assert expected  # the paired ratios put at least one flagged part in a bag
+    assert sorted(f["part_number"] for f in summary["remeasure"]) == expected
+    with (out / "bags.csv").open(newline="") as stream:
+        flagged = [int(b["part_number"]) for b in csv.DictReader(stream) if b["remeasure"]]
+    assert sorted(flagged) == expected
+    assert pack.load_remeasure(tmp_path / "absent.json") == {}
+
+
+def test_make_results_regenerates_the_pack_selection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = tmp_path / "raw"
+    ratios = paired_ratios()
+    for start in (1, 11, 21, 31):
+        fake_run(raw, monkeypatch, start, ratios[start - 1 : start + 9])
+    out = tmp_path / "results"
+    assert results.main(raw=raw, out=out) == 0
+    summary = json.loads((out / "pack" / "summary.json").read_text())
+    assert summary["parts_measured"] == 40
+    assert len(summary["assignments"]) == 25
+    # An incomplete pack (one run missing) is a failure, not a silent skip.
+    for run in sorted(raw.glob("Pack_*"))[:1]:
+        for file in run.iterdir():
+            file.unlink()
+        run.rmdir()
+    assert results.main(raw=raw, out=out) == 1
