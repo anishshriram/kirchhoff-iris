@@ -262,7 +262,11 @@ class FakeFirmware:
             return np.full(3, np.nan)
         top = self._dac_volts(protocol.SPARE_MUX_CHANNEL)
         ground = b.jig_ground_counts * LSB_VOLTS
-        return np.array([top, top * b.r_test / (b.r_gold + b.r_test), 0.0]) + ground
+        volts: FloatArray = np.asarray(
+            [top, top * b.r_test / (b.r_gold + b.r_test), 0.0], dtype=np.float64
+        )
+        volts += ground
+        return volts
 
     def _node_volts(self) -> FloatArray:
         volts = np.full(N_CHANNELS, np.nan)
