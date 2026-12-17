@@ -175,12 +175,14 @@ def analyse(
     reference: tuple[str, list[float]] | None = None,
     pinned: tuple[str, list[float]] | None = None,
     accept_pin_shift: bool = False,
+    accept_chip_shift: str | None = None,
 ) -> C0Result:
     """Fit all 12 channels against A3 and run the checks.
 
     `reference` is the previous complete C0 run's ID and chip gains, for DR-17;
     `pinned` is the pinned C0 file's name and chip gains (DR-17 amendment);
-    `accept_pin_shift` is the owner's `c0 fit --accept-pin-shift`, never used by results.
+    `accept_pin_shift` is the owner's `c0 fit --accept-pin-shift`, never used by results;
+    `accept_chip_shift` the reason given with `c0 fit --accept-chip-shift`.
     """
     if len(meas.takes) < plan.hold_take or not jig.takes:
         raise IncompleteRunError(f"{meas.meta['run_id']}: incomplete C0 run")
@@ -202,7 +204,7 @@ def analyse(
     chip, between, within = chip_spreads(gain)
     residual_pass = [bool(v <= RESIDUAL_LIMIT_MV) for v in max_res]
     chip_pass = between <= CHIP_GAIN_LIMIT_PCT
-    rule = chip_rule(chip, reference, pinned, accept_pin_shift)
+    rule = chip_rule(chip, reference, pinned, accept_pin_shift, accept_chip_shift)
     for k in np.flatnonzero((gain < GAIN_SANITY[0]) | (gain > GAIN_SANITY[1])):
         warnings.append(f"{CHANNEL_NAMES[k]}: gain {gain[k]:.4f}, is it on the harness?")
     holds = [
@@ -266,6 +268,7 @@ def calibration_doc(result: C0Result, kiris_git: str, created: str) -> dict[str,
         "pinned_run": result.chip_rule.pinned_run,
         "pinned_chip_gain_change_pct": result.chip_rule.pinned_change_pct,
         "pin_shift_accepted": result.chip_rule.pin_shift_accepted,
+        "chip_shift_accepted": result.chip_rule.chip_shift_accepted,
         "criteria": {
             "max_residual_mv": RESIDUAL_LIMIT_MV,
             "chip_gain_spread_pct": CHIP_GAIN_LIMIT_PCT,

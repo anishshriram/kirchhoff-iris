@@ -10,6 +10,10 @@ STABILITY_LIMIT_PCT of the pinned C0 file (DR-20), so run-to-run steps can't add
 unnoticed. Fake runs have no pin to compare with (the pin describes the real bench).
 Only the owner's `c0 fit --accept-pin-shift` lets a run whose sole failure is the pin
 through, so a shift (DR-24's rewire) can be calibrated and then re-pinned.
+DR-17 second amendment (owner, 2026-12-17): the owner's `c0 fit --accept-chip-shift
+REASON` lets through a run whose sole failure is the gain stability against the
+previous run and the pin, for a known step such as DR-27 removing the A0 dip. The
+reason is recorded in the calibration file.
 """
 
 import dataclasses
@@ -36,6 +40,7 @@ class ChipRule:
     pinned_run: str | None = None
     pinned_change_pct: list[float] | None = None  # each chip's gain against the pinned file
     pin_shift_accepted: bool = False  # owner's --accept-pin-shift let a pin failure through
+    chip_shift_accepted: str | None = None  # owner's --accept-chip-shift reason, if used
 
 
 def _change_pct(chip: FloatArray, reference: list[float]) -> list[float]:
@@ -47,12 +52,15 @@ def chip_rule(
     reference: tuple[str, list[float]] | None,
     pinned: tuple[str, list[float]] | None = None,
     accept_pin_shift: bool = False,
+    accept_chip_shift: str | None = None,
 ) -> ChipRule:
     """The roadmap chip check, else DR-17 against the previous complete C0 run.
 
     `pinned` is the pinned C0 file's name and chip gains (DR-17 amendment); None for
     fake runs, which skips that comparison. `accept_pin_shift` (owner only, `c0 fit`)
     passes a run whose only failure is the pin, and records that it did.
+    `accept_chip_shift` (owner only) is a reason that passes a run whose only failure
+    is gain stability, against the previous run or the pin, and is recorded.
     """
     others = chip[list(OTHER_CHIPS)]
     others_spread = float((np.max(others) - np.min(others)) / np.mean(others) * 100)
@@ -75,6 +83,19 @@ def chip_rule(
     if change is None:
         return rule(None, "DR-17 needs a previous complete C0 run; take a second run")
     worst = max(abs(c) for c in change)
+    pin_worst_all = max(abs(c) for c in pin_change) if pin_change is not None else 0.0
+    if accept_chip_shift is not None and max(worst, pin_worst_all) > STABILITY_LIMIT_PCT:
+        if not accept_chip_shift.strip():
+            raise ValueError("--accept-chip-shift needs a reason")
+        pinned_text = f", {pin_worst_all:.3f}% from the pinned {pin_run}" if pin_run else ""
+        return dataclasses.replace(
+            rule(
+                "DR-17",
+                f"ADS #1 exempt; chip gains moved {worst:.3f}% since {ref_run}{pinned_text}, "
+                f"accepted by the owner (--accept-chip-shift: {accept_chip_shift.strip()})",
+            ),
+            chip_shift_accepted=accept_chip_shift.strip(),
+        )
     if worst > STABILITY_LIMIT_PCT:
         return rule(
             None,
