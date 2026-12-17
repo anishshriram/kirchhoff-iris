@@ -519,7 +519,8 @@
       0.028950633685497083,
       0.01760011481246829,
       0.010968390473548455
-    ]
+    ],
+    "pin_shift_accepted": false
   },
   "passed": false,
   "settle_shift_mv": [
