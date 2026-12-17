@@ -513,13 +513,9 @@
       -0.006805463420255527,
       -0.0026209076302974657
     ],
-    "reason": "ADS #1 exempt; chip gains within 0.009% of C0_2026-12-11T17-38 and 0.000% of the pinned C0_2026-12-11T22-25",
-    "pinned_run": "C0_2026-12-11T22-25",
-    "pinned_change_pct": [
-      0.0,
-      0.0,
-      0.0
-    ],
+    "reason": "ADS #1 exempt; chip gains within 0.009% of C0_2026-12-11T17-38",
+    "pinned_run": null,
+    "pinned_change_pct": null,
     "pin_shift_accepted": false
   },
   "passed": true,
