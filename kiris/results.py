@@ -1,16 +1,26 @@
 """`make results`: regenerate every result from `data/raw/` (Q15).
 
 Each run folder is dispatched on its metadata's experiment: E0, E1a, C0 and BENCH so
-far; later experiments add their analysis here. Parts and C1 runs are inputs to the
-BENCH model (data/build/bench.json) and are listed, not analysed on their own. Fake
-runs never reach data/raw/ (kiris.runs), so everything found is real data.
+far; later experiments add their analysis here. Pack runs are analysed together as one
+selection (results/pack; placement.csv only changes through `pack select
+--write-placement`). Parts and C1 runs are inputs to the BENCH model
+(data/build/bench.json) and are listed, not analysed on their own. Fake runs never
+reach data/raw/ (kiris.runs), so everything found is real data.
 """
 
 import sys
 from pathlib import Path
 
 from kiris import paths
-from kiris.experiments import bench_model, bench_report, c0_report, e0, e1a_report
+from kiris.experiments import (
+    bench_model,
+    bench_report,
+    c0_report,
+    e0,
+    e1a_report,
+    pack,
+    pack_report,
+)
 from kiris.rawdata import IncompleteRunError, load_jig_run, read_metadata
 
 
@@ -22,6 +32,7 @@ def run_folders(raw: Path = paths.RAW_DIR) -> list[Path]:
 def main(raw: Path = paths.RAW_DIR, out: Path = paths.RESULTS_DIR) -> int:
     """Analyse every known run; skip runs stopped early; exit 1 if any folder can't be read."""
     failures = 0
+    pack_runs: list[Path] = []
     for folder in run_folders(raw):
         try:
             experiment = read_metadata(folder)["experiment"]
@@ -37,6 +48,9 @@ def main(raw: Path = paths.RAW_DIR, out: Path = paths.RESULTS_DIR) -> int:
                 continue
             if experiment == "BENCH":
                 print(bench_report.report(bench_report.run(folder, out / "BENCH")))
+                continue
+            if experiment == "Pack":
+                pack_runs.append(folder)
                 continue
             if experiment in ("Parts", "C1"):
                 print(f"results: {folder.name}: {bench_model.role_of(folder.name)}")
@@ -54,9 +68,26 @@ def main(raw: Path = paths.RAW_DIR, out: Path = paths.RESULTS_DIR) -> int:
         except (ValueError, OSError) as err:
             failures += 1
             print(f"results: {folder.name}: {err}", file=sys.stderr)
+    if pack_runs:
+        failures += pack_results(pack_runs, out / "pack")
     if not run_folders(raw):
         print("results: no runs in data/raw/ yet")
     return 1 if failures else 0
+
+
+def pack_results(folders: list[Path], out: Path) -> int:
+    """Re-run the pack selection into results/pack; 1 if it can't be made (Q7)."""
+    try:
+        selection = pack.select(pack.load_readings(folders, pack.load_remeasure()))
+    except (ValueError, OSError) as err:
+        print(f"results: pack: {err}", file=sys.stderr)
+        return 1
+    pack_report.write_results(selection, out)
+    print(
+        f"results: pack: {len(folders)} runs, {len(selection.excluded)} excluded, "
+        f"largest pair mismatch {selection.max_pair_mismatch_percent:.5f}%"
+    )
+    return 0
 
 
 if __name__ == "__main__":

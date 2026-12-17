@@ -1,0 +1,308 @@
+{
+  "parts_measured": 40,
+  "parts_usable": 39,
+  "median_ratio_all_40": 0.9984813137136859,
+  "excluded": [
+    {
+      "part_number": 2,
+      "ratio": 1.021791662778495,
+      "run": "Pack_2026-12-17T15-45",
+      "take": 2
+    }
+  ],
+  "max_pair_mismatch_percent": 0.022729288240730876,
+  "remeasure": [
+    {
+      "bag": "DIV",
+      "part_number": 29,
+      "reason": "charger plugged in before take 5 (owner, 2026-12-17)"
+    },
+    {
+      "bag": "INV-x1 b",
+      "part_number": 25,
+      "reason": "charger plugged in before take 5 (owner, 2026-12-17)"
+    },
+    {
+      "bag": "INV-x2 b",
+      "part_number": 30,
+      "reason": "charger plugged in before take 5 (owner, 2026-12-17)"
+    }
+  ],
+  "assignments": [
+    {
+      "bag": "DIV",
+      "part_number": 29,
+      "position_id": null,
+      "ratio": 0.9984883201300596,
+      "ohms": 9984.883201300596,
+      "run": "Pack_2026-12-17T16-49",
+      "take": 9,
+      "round_sd_percent": 0.3375824505749817,
+      "remeasure": "charger plugged in before take 5 (owner, 2026-12-17)"
+    },
+    {
+      "bag": "DIV",
+      "part_number": 34,
+      "position_id": null,
+      "ratio": 0.9984956630317063,
+      "ohms": 9984.956630317063,
+      "run": "Pack_2026-12-17T17-22",
+      "take": 4,
+      "round_sd_percent": 0.2764867712657171,
+      "remeasure": null
+    },
+    {
+      "bag": "INV-x1 a",
+      "part_number": 18,
+      "position_id": "L1.x1bar.ra",
+      "ratio": 0.9935764712355292,
+      "ohms": 9935.764712355292,
+      "run": "Pack_2026-12-17T16-17",
+      "take": 8,
+      "round_sd_percent": 0.263638706818536,
+      "remeasure": null
+    },
+    {
+      "bag": "INV-x1 b",
+      "part_number": 25,
+      "position_id": "L1.x1bar.rb",
+      "ratio": 0.9935961651711551,
+      "ohms": 9935.961651711552,
+      "run": "Pack_2026-12-17T16-49",
+      "take": 5,
+      "round_sd_percent": 0.21948875176243426,
+      "remeasure": "charger plugged in before take 5 (owner, 2026-12-17)"
+    },
+    {
+      "bag": "INV-x2 a",
+      "part_number": 10,
+      "position_id": "L1.x2bar.ra",
+      "ratio": 0.9956059855364353,
+      "ohms": 9956.059855364354,
+      "run": "Pack_2026-12-17T15-45",
+      "take": 10,
+      "round_sd_percent": 0.27763784464193586,
+      "remeasure": null
+    },
+    {
+      "bag": "INV-x2 b",
+      "part_number": 30,
+      "position_id": "L1.x2bar.rb",
+      "ratio": 0.9956559065673888,
+      "ohms": 9956.559065673888,
+      "run": "Pack_2026-12-17T16-49",
+      "take": 10,
+      "round_sd_percent": 0.3076975268120747,
+      "remeasure": "charger plugged in before take 5 (owner, 2026-12-17)"
+    },
+    {
+      "bag": "INV-x3 a",
+      "part_number": 4,
+      "position_id": "L1.x3bar.ra",
+      "ratio": 0.9943282567439923,
+      "ohms": 9943.282567439923,
+      "run": "Pack_2026-12-17T15-45",
+      "take": 4,
+      "round_sd_percent": 0.2196630813312749,
+      "remeasure": null
+    },
+    {
+      "bag": "INV-x3 b",
+      "part_number": 40,
+      "position_id": "L1.x3bar.rb",
+      "ratio": 0.9944190862428688,
+      "ohms": 9944.190862428688,
+      "run": "Pack_2026-12-17T17-22",
+      "take": 10,
+      "round_sd_percent": 0.2460745686041695,
+      "remeasure": null
+    },
+    {
+      "bag": "INV-x4 a",
+      "part_number": 17,
+      "position_id": "L1.x4bar.ra",
+      "ratio": 1.0039319813122818,
+      "ohms": 10039.319813122818,
+      "run": "Pack_2026-12-17T16-17",
+      "take": 7,
+      "round_sd_percent": 0.282970008079051,
+      "remeasure": null
+    },
+    {
+      "bag": "INV-x4 b",
+      "part_number": 31,
+      "position_id": "L1.x4bar.rb",
+      "ratio": 1.0038296886666658,
+      "ohms": 10038.296886666658,
+      "run": "Pack_2026-12-17T17-22",
+      "take": 1,
+      "round_sd_percent": 0.285803149124095,
+      "remeasure": null
+    },
+    {
+      "bag": "INV-h1 a",
+      "part_number": 11,
+      "position_id": "L2.h1bar.ra",
+      "ratio": 1.0026119994482392,
+      "ohms": 10026.119994482391,
+      "run": "Pack_2026-12-17T16-17",
+      "take": 1,
+      "round_sd_percent": 0.20712384757074703,
+      "remeasure": null
+    },
+    {
+      "bag": "INV-h1 b",
+      "part_number": 15,
+      "position_id": "L2.h1bar.rb",
+      "ratio": 1.0025041658082632,
+      "ohms": 10025.041658082631,
+      "run": "Pack_2026-12-17T16-17",
+      "take": 5,
+      "round_sd_percent": 0.27147547041873366,
+      "remeasure": null
+    },
+    {
+      "bag": "INV-h2 a",
+      "part_number": 32,
+      "position_id": "L2.h2bar.ra",
+      "ratio": 0.9930876758077869,
+      "ohms": 9930.87675807787,
+      "run": "Pack_2026-12-17T17-22",
+      "take": 2,
+      "round_sd_percent": 0.24598166091612783,
+      "remeasure": null
+    },
+    {
+      "bag": "INV-h2 b",
+      "part_number": 37,
+      "position_id": "L2.h2bar.rb",
+      "ratio": 0.9932150552578662,
+      "ohms": 9932.150552578662,
+      "run": "Pack_2026-12-17T17-22",
+      "take": 7,
+      "round_sd_percent": 0.26659335187767835,
+      "remeasure": null
+    },
+    {
+      "bag": "INV-h3 a",
+      "part_number": 6,
+      "position_id": "L2.h3bar.ra",
+      "ratio": 1.0017121280373265,
+      "ohms": 10017.121280373265,
+      "run": "Pack_2026-12-17T15-45",
+      "take": 6,
+      "round_sd_percent": 0.22083288750261795,
+      "remeasure": null
+    },
+    {
+      "bag": "INV-h3 b",
+      "part_number": 12,
+      "position_id": "L2.h3bar.rb",
+      "ratio": 1.0014980638910036,
+      "ohms": 10014.980638910036,
+      "run": "Pack_2026-12-17T16-17",
+      "take": 2,
+      "round_sd_percent": 0.24827891041534428,
+      "remeasure": null
+    },
+    {
+      "bag": "INV-h4 a",
+      "part_number": 16,
+      "position_id": "L2.h4bar.ra",
+      "ratio": 0.9987012791951759,
+      "ohms": 9987.01279195176,
+      "run": "Pack_2026-12-17T16-17",
+      "take": 6,
+      "round_sd_percent": 0.23719826590336596,
+      "remeasure": null
+    },
+    {
+      "bag": "INV-h4 b",
+      "part_number": 35,
+      "position_id": "L2.h4bar.rb",
+      "ratio": 0.9984743072973122,
+      "ohms": 9984.743072973122,
+      "run": "Pack_2026-12-17T17-22",
+      "take": 5,
+      "round_sd_percent": 0.2616038643598722,
+      "remeasure": null
+    },
+    {
+      "bag": "RF-h1",
+      "part_number": 7,
+      "position_id": "L1.h1.rf",
+      "ratio": 0.997710066839155,
+      "ohms": 9977.10066839155,
+      "run": "Pack_2026-12-17T15-45",
+      "take": 7,
+      "round_sd_percent": 0.2634287420974099,
+      "remeasure": null
+    },
+    {
+      "bag": "RF-h2",
+      "part_number": 14,
+      "position_id": "L1.h2.rf",
+      "ratio": 0.9966335729845884,
+      "ohms": 9966.335729845885,
+      "run": "Pack_2026-12-17T16-17",
+      "take": 4,
+      "round_sd_percent": 0.2589547593162918,
+      "remeasure": null
+    },
+    {
+      "bag": "RF-h3",
+      "part_number": 20,
+      "position_id": "L1.h3.rf",
+      "ratio": 1.0011547805299437,
+      "ohms": 10011.547805299437,
+      "run": "Pack_2026-12-17T16-17",
+      "take": 10,
+      "round_sd_percent": 0.23117147819667894,
+      "remeasure": null
+    },
+    {
+      "bag": "RF-h4",
+      "part_number": 21,
+      "position_id": "L1.h4.rf",
+      "ratio": 0.999195370206212,
+      "ohms": 9991.95370206212,
+      "run": "Pack_2026-12-17T16-49",
+      "take": 1,
+      "round_sd_percent": 0.21282830197683258,
+      "remeasure": null
+    },
+    {
+      "bag": "RF-y1",
+      "part_number": 24,
+      "position_id": "L2.y1.rf",
+      "ratio": 0.9968817812735343,
+      "ohms": 9968.817812735344,
+      "run": "Pack_2026-12-17T16-49",
+      "take": 4,
+      "round_sd_percent": 0.21139380883280473,
+      "remeasure": null
+    },
+    {
+      "bag": "RF-y2",
+      "part_number": 38,
+      "position_id": "L2.y2.rf",
+      "ratio": 0.9997476625723687,
+      "ohms": 9997.476625723686,
+      "run": "Pack_2026-12-17T17-22",
+      "take": 8,
+      "round_sd_percent": 0.3360865517853368,
+      "remeasure": null
+    },
+    {
+      "bag": "RF-y3",
+      "part_number": 39,
+      "position_id": "L2.y3.rf",
+      "ratio": 0.9953582509794605,
+      "ohms": 9953.582509794605,
+      "run": "Pack_2026-12-17T17-22",
+      "take": 9,
+      "round_sd_percent": 0.3207636061454721,
+      "remeasure": null
+    }
+  ]
+}
