@@ -1,8 +1,19 @@
 {
   "description": "BENCH neuron on board D (roadmap 5.1, 5.2): the data/raw run that measured each part, and the run that measured Vos. Values are computed from the runs, never typed in.",
   "calibration": {
-    "file": "C0_2026-12-11T22-25.json",
-    "about": "the C0 file every BENCH result and the model's Vos use, pinned so a later C0 run changes nothing here (DR-20)"
+    "about": "C0 files pinned for BENCH results and the model's Vos (DR-20). Each run uses the file pinned when it was taken (DR-26): a pin is in force from its C0 run's time until the next pin's; runs older than the first pin use the first.",
+    "pins": [
+      {
+        "file": "C0_2026-12-11T22-25.json",
+        "pinned": "2026-12-12",
+        "about": "first pin (DR-20)"
+      },
+      {
+        "file": "C0_2026-12-17T13-50.json",
+        "pinned": "2026-12-17",
+        "about": "after the E rewire (DR-24) and offset drift (DR-26); fitted with --accept-pin-shift (owner)"
+      }
+    ]
   },
   "parts": {
     "BENCH.h1.rf": "Parts_2026-12-12T13-24",
