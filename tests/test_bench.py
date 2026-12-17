@@ -326,7 +326,7 @@ def test_soft_knee_is_kept_out_of_the_off_level(tmp_path: Path) -> None:
 def test_bench_file_pins_its_calibration(tmp_path: Path) -> None:
     """DR-20: BENCH results use the C0 file bench.json names, not the newest one."""
     pinned = bench_model.pinned_calibration()
-    assert pinned.name == "C0_2026-12-17T13-50.json"  # re-pinned by the owner, 2026-12-17
+    assert pinned.name == "C0_2026-12-17T18-06.json"  # re-pinned by the owner (DR-27), 2026-12-17
     doc = json.loads(bench_model.BENCH_FILE.read_text())
     del doc["calibration"]
     unpinned = tmp_path / "bench.json"
@@ -340,6 +340,7 @@ def test_bench_file_pins_its_calibration(tmp_path: Path) -> None:
 
 
 FIRST, SECOND = "C0_2026-12-11T22-25.json", "C0_2026-12-17T13-50.json"
+THIRD = "C0_2026-12-17T18-06.json"  # first C0 with the discard firmware (DR-27)
 
 
 def pin_name(run_id: str, before: bool = False) -> str | None:
@@ -349,11 +350,13 @@ def pin_name(run_id: str, before: bool = False) -> str | None:
 
 def test_each_run_uses_the_pin_in_force_when_it_was_taken() -> None:
     """DR-26: a re-pin leaves earlier runs on the file pinned when they were taken."""
-    assert [p.name for p in bench_model.pins()] == [FIRST, SECOND]
+    assert [p.name for p in bench_model.pins()] == [FIRST, SECOND, THIRD]
     assert pin_name("C1_2026-12-11T14-46") == FIRST  # older than every pin: the first
     assert pin_name("BENCH_2026-12-12T15-51") == FIRST
     assert pin_name("C0_2026-12-17T13-50") == SECOND
-    assert pin_name("BENCH_2026-12-18T09-00-2") == SECOND
+    assert pin_name("Pack_2026-12-17T17-22") == SECOND  # between 13-50 and 18-06
+    assert pin_name("C0_2026-12-17T18-06") == THIRD
+    assert pin_name("BENCH_2026-12-18T09-00-2") == THIRD
     assert bench_model.model_calibration().name == FIRST  # Vos run C1 12-11 14-46
 
 
@@ -362,6 +365,7 @@ def test_a_c0_run_is_judged_against_the_pin_before_it() -> None:
     assert pin_name("C0_2026-12-15T22-33", before=True) == FIRST
     assert pin_name("C0_2026-12-17T13-50", before=True) == FIRST
     assert pin_name("C0_2026-12-17T13-50-2", before=True) == SECOND
+    assert pin_name("C0_2026-12-17T18-06", before=True) == SECOND
 
 
 def test_pins_are_ordered_by_run_time(tmp_path: Path) -> None:
@@ -369,7 +373,7 @@ def test_pins_are_ordered_by_run_time(tmp_path: Path) -> None:
     doc["calibration"]["pins"].reverse()
     path = tmp_path / "bench.json"
     path.write_text(json.dumps(doc))
-    assert bench_model.pinned_calibration(path).name == SECOND
+    assert bench_model.pinned_calibration(path).name == THIRD
     with pytest.raises(BenchModelError, match="no run time"):
         bench_model.run_time("not_a_run")
 

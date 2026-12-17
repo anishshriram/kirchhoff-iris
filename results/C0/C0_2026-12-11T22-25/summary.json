@@ -516,7 +516,8 @@
     "reason": "ADS #1 exempt; chip gains within 0.009% of C0_2026-12-11T17-38",
     "pinned_run": null,
     "pinned_change_pct": null,
-    "pin_shift_accepted": false
+    "pin_shift_accepted": false,
+    "chip_shift_accepted": null
   },
   "passed": true,
   "settle_shift_mv": [
