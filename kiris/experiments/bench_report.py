@@ -41,10 +41,11 @@ RESULTS_BENCH = paths.RESULTS_DIR / "BENCH"
 def calibration_for(
     folder: Path, bench_file: Path = bench_model.BENCH_FILE
 ) -> tuple[Calibration, str]:
-    """The C0 file bench.json pins for a real run (DR-20); the identity for a fake one."""
+    """The C0 file pinned when a real run was taken (DR-20, DR-26); identity for a fake one."""
     if read_metadata(folder).get("fake"):
         return IDENTITY, "identity (fake run)"
-    path = bench_model.pinned_calibration(bench_file)
+    path = bench_model.pin_for_run(folder.name, bench_file)
+    assert path is not None  # before=False always returns a pin
     return calibration.load_c0(path), path.name
 
 
@@ -143,7 +144,7 @@ def run(
     """Analyse one BENCH run folder against the model and write its results."""
     cal, name = calibration_for(folder, bench_file)
     model = bench_model.load(
-        calibration.load_c0(bench_model.pinned_calibration(bench_file)), bench_file
+        calibration.load_c0(bench_model.model_calibration(bench_file)), bench_file
     )
     result = analyse(*load(folder), model, cal, name)
     write_results(result, out)

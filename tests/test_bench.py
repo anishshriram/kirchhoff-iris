@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from kiris import capture, runs
+from kiris import capture, paths, runs
 from kiris.clock import local_now
 from kiris.convert import IDENTITY
 from kiris.experiments import bench, bench_analysis, bench_model, bench_report
@@ -326,14 +326,54 @@ def test_soft_knee_is_kept_out_of_the_off_level(tmp_path: Path) -> None:
 def test_bench_file_pins_its_calibration(tmp_path: Path) -> None:
     """DR-20: BENCH results use the C0 file bench.json names, not the newest one."""
     pinned = bench_model.pinned_calibration()
-    assert pinned.name == "C0_2026-12-11T22-25.json"
+    assert pinned.name == "C0_2026-12-17T13-50.json"  # re-pinned by the owner, 2026-12-17
     doc = json.loads(bench_model.BENCH_FILE.read_text())
     del doc["calibration"]
     unpinned = tmp_path / "bench.json"
     unpinned.write_text(json.dumps(doc))
     with pytest.raises(bench_model.BenchModelError, match="pins no calibration"):
         bench_model.pinned_calibration(unpinned)
-    doc["calibration"] = {"file": "C0_missing.json"}
+    doc["calibration"] = {"pins": [{"file": "C0_missing.json"}]}
     unpinned.write_text(json.dumps(doc))
     with pytest.raises(bench_model.BenchModelError, match="missing"):
         bench_model.pinned_calibration(unpinned)
+
+
+FIRST, SECOND = "C0_2026-12-11T22-25.json", "C0_2026-12-17T13-50.json"
+
+
+def pin_name(run_id: str, before: bool = False) -> str | None:
+    found = bench_model.pin_for_run(run_id, before=before)
+    return found.name if found else None
+
+
+def test_each_run_uses_the_pin_in_force_when_it_was_taken() -> None:
+    """DR-26: a re-pin leaves earlier runs on the file pinned when they were taken."""
+    assert [p.name for p in bench_model.pins()] == [FIRST, SECOND]
+    assert pin_name("C1_2026-12-11T14-46") == FIRST  # older than every pin: the first
+    assert pin_name("BENCH_2026-12-12T15-51") == FIRST
+    assert pin_name("C0_2026-12-17T13-50") == SECOND
+    assert pin_name("BENCH_2026-12-18T09-00-2") == SECOND
+    assert bench_model.model_calibration().name == FIRST  # Vos run C1 12-11 14-46
+
+
+def test_a_c0_run_is_judged_against_the_pin_before_it() -> None:
+    assert pin_name("C0_2026-12-11T22-25", before=True) is None
+    assert pin_name("C0_2026-12-15T22-33", before=True) == FIRST
+    assert pin_name("C0_2026-12-17T13-50", before=True) == FIRST
+    assert pin_name("C0_2026-12-17T13-50-2", before=True) == SECOND
+
+
+def test_pins_are_ordered_by_run_time(tmp_path: Path) -> None:
+    doc = json.loads(bench_model.BENCH_FILE.read_text())
+    doc["calibration"]["pins"].reverse()
+    path = tmp_path / "bench.json"
+    path.write_text(json.dumps(doc))
+    assert bench_model.pinned_calibration(path).name == SECOND
+    with pytest.raises(BenchModelError, match="no run time"):
+        bench_model.run_time("not_a_run")
+
+
+def test_pre_rewire_bench_runs_stay_on_the_first_pin() -> None:
+    for run_id in ("BENCH_2026-12-12T14-10", "BENCH_2026-12-12T15-57"):
+        assert bench_report.calibration_for(paths.RAW_DIR / run_id)[1] == FIRST

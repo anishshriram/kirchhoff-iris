@@ -9,9 +9,13 @@ h - ref in the C1 run with C0 applied (Q11). The model needs only resistor ratio
 Prediction, Q6 and DR-12: V_lin = -Rf * sum(x_k / R_k) + Vos * NG and h = max(V_lin,
 h_off), with h_off = Vos because only Rf is on h. Inputs are the measured readbacks
 relative to ref (Q8).
+
+C0 (DR-20, DR-26): bench.json keeps a dated list of pinned C0 files; each run uses the
+file pinned when it was taken, so a later re-pin leaves earlier results unchanged.
 """
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -133,15 +137,68 @@ def load(
     )
 
 
-def pinned_calibration(path: Path = BENCH_FILE, directory: Path = calibration.C0_DIR) -> Path:
-    """The C0 file bench.json pins (DR-20): BENCH results don't follow newer C0 runs."""
+_RUN_TIME = re.compile(r"(?P<t>\d{4}-\d\d-\d\dT\d\d-\d\d)(?:-(?P<n>\d+))?$")
+
+
+def run_time(run_id: str) -> tuple[str, int]:
+    """Sortable time of a run ID (`E0_2026-12-11T13-33-2` -> ("2026-12-11T13-33", 2))."""
+    match = _RUN_TIME.search(run_id)
+    if match is None:
+        raise BenchModelError(f"{run_id}: no run time in the ID")
+    return match["t"], int(match["n"] or 1)
+
+
+def pins(path: Path = BENCH_FILE, directory: Path = calibration.C0_DIR) -> list[Path]:
+    """Every C0 file bench.json has pinned, oldest first (DR-20, DR-26).
+
+    A pin is in force from its own C0 run's time until the next pin's.
+    """
     doc = json.loads(path.read_text()) if path.is_file() else {}
-    name = doc.get("calibration", {}).get("file")
-    if not name:
+    entries = doc.get("calibration", {}).get("pins") or []
+    if not entries:
         raise BenchModelError(f"{path} pins no calibration file")
-    found = directory / str(name)
-    if not found.is_file():
-        raise BenchModelError(f"pinned calibration {found} is missing")
+    found = []
+    for entry in entries:
+        file = directory / str(entry.get("file", ""))
+        if not entry.get("file") or not file.is_file():
+            raise BenchModelError(f"pinned calibration {file} is missing")
+        found.append(file)
+    return sorted(found, key=lambda f: run_time(f.stem))
+
+
+def pinned_calibration(path: Path = BENCH_FILE, directory: Path = calibration.C0_DIR) -> Path:
+    """The C0 file pinned now (the newest pin): the default for new comparisons."""
+    return pins(path, directory)[-1]
+
+
+def pin_for_run(
+    run_id: str,
+    path: Path = BENCH_FILE,
+    directory: Path = calibration.C0_DIR,
+    *,
+    before: bool = False,
+) -> Path | None:
+    """DR-26: the C0 file pinned when `run_id` was taken (the newest pin not after it).
+
+    A run older than every pin uses the first pin, as before the history existed
+    (DR-20). With `before`, a C0 run gets the pin in force before it, or None.
+    """
+    t = run_time(run_id)
+    history = pins(path, directory)
+    in_force = [f for f in history if (run_time(f.stem) < t if before else run_time(f.stem) <= t)]
+    if in_force:
+        return in_force[-1]
+    return None if before else history[0]
+
+
+def model_calibration(path: Path = BENCH_FILE, directory: Path = calibration.C0_DIR) -> Path:
+    """The C0 file for the model's Vos: the one pinned when its C1 run was taken (DR-26)."""
+    doc = json.loads(path.read_text()) if path.is_file() else {}
+    vos_run = str(doc.get("vos", {}).get("run", ""))
+    if not vos_run:
+        raise BenchModelError(f"{path} names no Vos run")
+    found = pin_for_run(vos_run, path, directory)
+    assert found is not None  # before=False always returns a pin
     return found
 
 

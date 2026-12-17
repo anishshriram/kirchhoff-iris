@@ -59,11 +59,20 @@ def test_ads1_excess_and_a0_dip_read_from_gains() -> None:
     assert result.a0_low_new_pct == pytest.approx([0.08] * 3)
 
 
-def test_the_pinned_file_shows_ads1_high_and_the_a0_dip() -> None:
-    pinned = c0_compare.from_file(pinned_calibration())
-    result = compare(pinned, pinned)
+def test_the_first_pinned_file_shows_ads1_high_and_the_a0_dip() -> None:
+    first = c0_compare.from_file(calibration.C0_DIR / "C0_2026-12-11T22-25.json")
+    result = compare(first, first)
     assert 0.30 < result.ads1_high_new_pct < 0.34  # DR-17: 0.32%
     assert all(0.06 < v < 0.10 for v in result.a0_low_new_pct)  # 0.08%
+    assert result.moved == []
+
+
+def test_the_repinned_file_shows_ads1_high_and_a_larger_a0_dip() -> None:
+    """C0 2026-12-17T13-50, after the E rewire: ADS #1 0.30% high, A0 dip about 0.12%."""
+    repinned = c0_compare.from_file(calibration.C0_DIR / "C0_2026-12-17T13-50.json")
+    result = compare(repinned, repinned)
+    assert 0.28 < result.ads1_high_new_pct < 0.32
+    assert all(0.11 < v < 0.13 for v in result.a0_low_new_pct)
     assert result.moved == []
 
 
