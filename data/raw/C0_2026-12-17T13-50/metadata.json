@@ -1,0 +1,25 @@
+{
+  "run_id": "C0_2026-12-17T13-50",
+  "experiment": "C0",
+  "date": "2026-12-17T13:50:41-05:00",
+  "kiris_git": "d8297f851079c80e47f2ea3e4cc9fa22842decfe",
+  "firmware_git": "e955d88d5ab700a5e03b1b1a0a182b5fdd28716d",
+  "placement_version": "703b982c9daf71ebbfce79e6244ccc3cc2f491adab118d292814c2ea115aa188",
+  "calibration_version": "886d16a2112a2717dedfc7e341ad49a3c15ccb27d485580edbe8f5e1f3fdcd1d",
+  "boards_present": [
+    "IO",
+    "JIG",
+    "BENCH"
+  ],
+  "power": "laptop battery",
+  "adc": {
+    "gain": "GAIN_ONE",
+    "sps": 128,
+    "n_avg": 850
+  },
+  "settle_ms": 5,
+  "notes": "after E solid-wire rewire 2026-12-15; 850 rounds (DR-25)",
+  "firmware_ver": "VER kirchhoff_iris e955d88d5ab700a5e03b1b1a0a182b5fdd28716d i2c_hz=100000 gain=1 sps=128 settle_ms=5 failsafe_ms=3000 dac_mux=0,1,4,5,6",
+  "firmware_matches_repo": false,
+  "fake": false
+}
