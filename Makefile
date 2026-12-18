@@ -38,6 +38,7 @@ smoke: venv-check
 
 # LTspice simulations (S4, S5); need LTSPICE_EXE and LTSPICE_LIB in .env; write results/.
 sim: venv-check
+	$(BIN)/python -m kiris.experiments.s3
 	$(BIN)/python -m kiris.experiments.s4_report
 	$(BIN)/python -m kiris.experiments.s5
 
