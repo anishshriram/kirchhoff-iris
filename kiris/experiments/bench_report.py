@@ -143,9 +143,9 @@ def run(
 ) -> BenchResult:
     """Analyse one BENCH run folder against the model and write its results."""
     cal, name = calibration_for(folder, bench_file)
-    model = bench_model.load(
-        calibration.load_c0(bench_model.model_calibration(bench_file)), bench_file
-    )
+    # The Vos in force when this sweep was taken (dated history, like the C0 pins).
+    vos_cal = bench_model.model_calibration(bench_file, run_id=folder.name)
+    model = bench_model.load(calibration.load_c0(vos_cal), bench_file, run_id=folder.name)
     result = analyse(*load(folder), model, cal, name)
     write_results(result, out)
     return result

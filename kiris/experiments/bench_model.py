@@ -16,6 +16,7 @@ file pinned when it was taken, so a later re-pin leaves earlier results unchange
 
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -106,10 +107,52 @@ def vos_from_run(folder: Path, node: str, calibration: Calibration) -> float:
     return float(np.mean(volts[:, i] - volts[:, ref]))
 
 
+def _vos_listed(doc: Mapping[str, object]) -> list[dict[str, str]]:
+    raw_entries = doc.get("vos") or []
+    listed = raw_entries if isinstance(raw_entries, list) else [raw_entries]
+    return [
+        {str(k): str(v) for k, v in e.items()}
+        for e in listed
+        if isinstance(e, dict) and e.get("run")
+    ]
+
+
+def vos_entries(path: Path = BENCH_FILE) -> list[dict[str, str]]:
+    """bench.json's Vos runs, oldest first: one `{run, node, about}` or a dated list.
+
+    Like the C0 pins (DR-26), each Vos run is in force from its own run time until the
+    next one's, so a newer C1 never re-judges sweeps taken before it (owner, 2026-12-17).
+    """
+    doc = json.loads(path.read_text()) if path.is_file() else {}
+    entries = _vos_listed(doc)
+    if not entries:
+        raise BenchModelError(f"{path} names no Vos run")
+    return sorted(entries, key=lambda e: run_time(e["run"]))
+
+
+def vos_for_run(run_id: str | None = None, path: Path = BENCH_FILE) -> dict[str, str]:
+    """The Vos entry in force when `run_id` was taken; the newest when None.
+
+    A run older than every Vos run uses the first, as before the history existed.
+    """
+    history = vos_entries(path)
+    if run_id is None:
+        return history[-1]
+    t = run_time(run_id)
+    in_force = [e for e in history if run_time(e["run"]) <= t]
+    return in_force[-1] if in_force else history[0]
+
+
 def load(
-    calibration: Calibration, path: Path = BENCH_FILE, raw: Path = paths.RAW_DIR
+    calibration: Calibration,
+    path: Path = BENCH_FILE,
+    raw: Path = paths.RAW_DIR,
+    run_id: str | None = None,
 ) -> BenchModel:
-    """The model from bench.json and the runs it names in `raw`."""
+    """The model from bench.json and the runs it names in `raw`, for a run taken as `run_id`.
+
+    `calibration` must be the C0 file `model_calibration` gives for the same `run_id`.
+    """
     if not path.is_file():
         raise BenchModelError(f"{path} is missing")
     doc = json.loads(path.read_text())
@@ -124,7 +167,7 @@ def load(
             raise BenchModelError(f"{pid}: run {folder.name} is not in {raw}")
         return part_from_run(pid, folder)
 
-    vos_doc = doc.get("vos", {})
+    vos_doc = vos_for_run(run_id, path)
     vos_folder = raw / str(vos_doc.get("run", ""))
     if not vos_doc.get("run") or not vos_folder.is_dir():
         raise BenchModelError(f"bench.json vos run {vos_doc.get('run')} is not in {raw}")
@@ -191,12 +234,14 @@ def pin_for_run(
     return None if before else history[0]
 
 
-def model_calibration(path: Path = BENCH_FILE, directory: Path = calibration.C0_DIR) -> Path:
-    """The C0 file for the model's Vos: the one pinned when its C1 run was taken (DR-26)."""
-    doc = json.loads(path.read_text()) if path.is_file() else {}
-    vos_run = str(doc.get("vos", {}).get("run", ""))
-    if not vos_run:
-        raise BenchModelError(f"{path} names no Vos run")
+def model_calibration(
+    path: Path = BENCH_FILE, directory: Path = calibration.C0_DIR, run_id: str | None = None
+) -> Path:
+    """The C0 file for the model's Vos: pinned when that C1 run was taken (DR-26).
+
+    The Vos run is the one in force for `run_id` (the newest when None).
+    """
+    vos_run = vos_for_run(run_id, path)["run"]
     found = pin_for_run(vos_run, path, directory)
     assert found is not None  # before=False always returns a pin
     return found
@@ -208,7 +253,7 @@ def role_of(run_id: str, path: Path = BENCH_FILE) -> str:
     for pid, name in doc.get("parts", {}).items():
         if name == run_id:
             return f"{pid} in the BENCH model"
-    if doc.get("vos", {}).get("run") == run_id:
+    if any(e["run"] == run_id for e in _vos_listed(doc)):
         return "Vos in the BENCH model"
     if run_id in doc.get("superseded", {}):
         return f"superseded: {doc['superseded'][run_id]}"

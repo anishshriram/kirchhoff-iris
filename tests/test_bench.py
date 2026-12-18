@@ -357,7 +357,10 @@ def test_each_run_uses_the_pin_in_force_when_it_was_taken() -> None:
     assert pin_name("Pack_2026-12-17T17-22") == SECOND  # between 13-50 and 18-06
     assert pin_name("C0_2026-12-17T18-06") == THIRD
     assert pin_name("BENCH_2026-12-18T09-00-2") == THIRD
-    assert bench_model.model_calibration().name == FIRST  # Vos run C1 12-11 14-46
+    # Dated Vos history: the 12-12 sweeps keep C1 12-11 14-46 (first pin); the newest
+    # Vos, C1 12-17 19-49, was taken under 18-06 (owner, 2026-12-17).
+    assert bench_model.model_calibration(run_id="BENCH_2026-12-12T15-51").name == FIRST
+    assert bench_model.model_calibration().name == THIRD
 
 
 def test_a_c0_run_is_judged_against_the_pin_before_it() -> None:
@@ -381,3 +384,36 @@ def test_pins_are_ordered_by_run_time(tmp_path: Path) -> None:
 def test_pre_rewire_bench_runs_stay_on_the_first_pin() -> None:
     for run_id in ("BENCH_2026-12-12T14-10", "BENCH_2026-12-12T15-57"):
         assert bench_report.calibration_for(paths.RAW_DIR / run_id)[1] == FIRST
+
+
+def test_vos_history_picks_the_run_in_force(tmp_path: Path) -> None:
+    """Owner, 2026-12-17: a newer C1 never re-judges sweeps taken before it."""
+    path = tmp_path / "bench.json"
+    older = {"run": "C1_2026-12-11T14-46", "node": "h1"}
+    newer = {"run": "C1_2026-12-17T19-49", "node": "h4"}
+    path.write_text(json.dumps({"vos": [newer, older]}))  # order in the file doesn't matter
+    assert [e["run"] for e in bench_model.vos_entries(path)] == [older["run"], newer["run"]]
+    assert bench_model.vos_for_run("C1_2026-12-10T09-00", path)["run"] == older["run"]
+    assert bench_model.vos_for_run("BENCH_2026-12-12T15-51", path)["run"] == older["run"]
+    assert bench_model.vos_for_run("C1_2026-12-17T19-49", path)["node"] == "h4"
+    assert bench_model.vos_for_run("BENCH_2026-12-17T20-04", path)["run"] == newer["run"]
+    assert bench_model.vos_for_run(None, path)["run"] == newer["run"]
+    assert bench_model.role_of(older["run"], path) == "Vos in the BENCH model"
+    assert bench_model.role_of(newer["run"], path) == "Vos in the BENCH model"
+    path.write_text(json.dumps({"vos": []}))
+    with pytest.raises(BenchModelError, match="names no Vos run"):
+        bench_model.vos_entries(path)
+
+
+def test_model_uses_the_vos_in_force_for_the_run(tmp_path: Path) -> None:
+    ids = [bench_model.RF_ID, *bench_model.WEIGHT_IDS]
+    parts = {pid: jig_run(tmp_path, f"{pid}; test", 10_000.0).name for pid in ids}
+    old = vos_run(tmp_path, 3e-3).name
+    new = vos_run(tmp_path, 6e-3).name  # same minute: run time (t, 2) is after (t, 1)
+    path = tmp_path / "bench.json"
+    entries = [{"run": old, "node": "h1"}, {"run": new, "node": "h1"}]
+    path.write_text(json.dumps({"parts": parts, "vos": entries}))
+    early = bench_model.load(IDENTITY, path, raw=tmp_path, run_id=old)
+    late = bench_model.load(IDENTITY, path, raw=tmp_path, run_id=new)
+    assert early.vos_run == old and early.vos == pytest.approx(3e-3, abs=2e-4)
+    assert late.vos_run == new and late.vos == pytest.approx(6e-3, abs=2e-4)
