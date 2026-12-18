@@ -53,6 +53,8 @@ The Uno answers plain-text lines at 115200 baud and returns raw ADC codes only; 
 
 Four ADS1115 read the boards, with ref on input A3 of every chip. Each round reads A0, A1 and A2 against A3 on all four chips at once (so every code is a node minus ref, measured on one chip), then A3 alone on each chip. A `D` line sends x1 x2 x3, h1 h2 h3, y1 y2 y3, x4 h4 spare, then ref on chips 1–4; `meas.csv` stores the same raw codes in node order (x1–x4, h1–h4, y1–y3, spare, ref_1–ref_4) and `metadata.json` names the layout in `adc.mode` (`diff4`). Firmware before this layout sent 12 single-ended codes (x1–x4, h1–h4, y1–y3, ref) and no `adc` in `VER`; those runs still load as `se3`.
 
+C0 calibrates whichever layout the firmware reports. For `diff4`, A0–A2 of every chip go on the spare DAC and every A3 on the ref node. Each differential channel is fitted onto ADS #3 A0−A3, and each single-ended ref onto ADS #3 A3 (offset only). Calibration files record `format: 2` and `adc_mode`; older files (no `format`) are single-ended and stay valid for the runs they were pinned for. `c0 compare` compares only within one layout.
+
 `slow` counts conversions whose ready pin (ALERT/RDY) didn't signal completion in time; it should be 0. Errors reply `ERR <reason>`. With no command for 3 s, every DAC returns to mid-scale and the Uno prints `FAILSAFE`.
 
 ## Measurements
@@ -64,7 +66,7 @@ python -m kiris.picker                                            # pick parts, 
 python -m kiris.experiments.pack select                            # sort 40 captured 10k Pack parts into bags
 python -m kiris.experiments.pack select --write-placement          # also fill the 23 Rf/inverter measured values
 python -m kiris.experiments.pack select --update-placement         # bags fixed: take re-measured values (notes "re-measure: take 1 = #25, ...")
-python -m kiris.experiments.c0 run --power "laptop battery"     # ADC calibration run
+python -m kiris.experiments.c0 run --power "laptop battery"     # ADC calibration run (harness per VER's adc layout)
 python -m kiris.experiments.c0 fit data/raw/C0_<...>             # write its calibration file
 python -m kiris.experiments.c0 compare data/raw/C0_<...>         # against the pinned file; changes nothing
 python -m kiris.experiments.ads_check --before data/raw/<run> --swapped data/raw/<run>  # two channels on one node, wires swapped
