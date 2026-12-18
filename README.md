@@ -61,6 +61,7 @@ python -m kiris.capture jig 20 --takes 3 --experiment Parts --notes "<position I
 python -m kiris.picker                                            # pick parts, write data/build/placement.csv
 python -m kiris.experiments.pack select                            # sort 40 captured 10k Pack parts into bags
 python -m kiris.experiments.pack select --write-placement          # also fill the 23 Rf/inverter measured values
+python -m kiris.experiments.pack select --update-placement         # bags fixed: take re-measured values (notes "re-measure: take 1 = #25, ...")
 python -m kiris.experiments.c0 run --power "laptop battery"     # ADC calibration run
 python -m kiris.experiments.c0 fit data/raw/C0_<...>             # write its calibration file
 python -m kiris.experiments.c0 compare data/raw/C0_<...>         # against the pinned file; changes nothing
