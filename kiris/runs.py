@@ -9,7 +9,8 @@ a second run in the same minute gets `-2`, `-3`, ... (owner, 2026-12-11). Fake
 runs are marked `"fake": true` and refused inside `data/raw/`, so simulated data
 never enters the dataset. Beyond the AGENTS.md schema, metadata also records
 `firmware_ver` (the full VER line), `firmware_matches_repo` and `fake` (owner,
-2026-12-11); `adc.n_avg` is the round count, since the PC does any averaging.
+2026-12-11); `adc.n_avg` is the round count, since the PC does any averaging, and
+`adc.mode` the ADC layout (DR-29: `se3` or `diff4`; absent in older runs means se3).
 """
 
 import hashlib
@@ -20,7 +21,7 @@ from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 
-from kiris import paths, protocol
+from kiris import channels, paths, protocol
 
 POWER = ("laptop battery", "charger")
 FAKE_POWER = "n/a (fake)"
@@ -110,13 +111,24 @@ def firmware_matches_repo(firmware_git: str, repo: Path = paths.REPO_ROOT) -> bo
 
 
 def adc_settings(version: protocol.Version, n_avg: int) -> dict[str, object]:
-    """The `adc` block from the firmware's VER settings."""
+    """The `adc` block from the firmware's VER settings, with the channel layout (DR-29)."""
     gain = version.settings.get("gain", "?")
     return {
         "gain": GAIN_NAMES.get(gain, f"gain={gain}"),
         "sps": int(version.settings.get("sps", "0")),
         "n_avg": n_avg,
+        "mode": version.layout.name,
     }
+
+
+def se3_only(version: protocol.Version, script: str) -> str | None:
+    """Why `script` can't take a run with this firmware: it only knows the se3 layout.
+
+    Checked right after VER, so a diff4 Uno (DR-29) is refused before any DAC moves.
+    """
+    if version.layout is channels.SE3:
+        return None
+    return f"{script}: the firmware reads {version.layout.name} (DR-29); {script} reads se3 only"
 
 
 def build_metadata(
@@ -203,6 +215,8 @@ def validate(meta: Mapping[str, object]) -> list[str]:
         and adc["n_avg"] >= 1
     ):
         errors.append("adc needs gain (str), sps (int) and n_avg (int >= 1)")
+    elif adc.get("mode", channels.DEFAULT_LAYOUT) not in channels.LAYOUTS:
+        errors.append(f"adc.mode must be one of {sorted(channels.LAYOUTS)} (absent: se3)")
     return errors
 
 

@@ -2,7 +2,9 @@
 
 Read-only (AGENTS.md hard rule 1). A folder is accepted only if its metadata.json
 passes `kiris.runs.validate` and its CSV agrees with the serial log line for line,
-so an analysis never runs on a damaged or hand-edited run.
+so an analysis never runs on a damaged or hand-edited run. meas.csv holds raw codes
+in the node order of the run's ADC layout (`kiris.channels`; metadata `adc.mode`,
+absent for se3); the log's D lines are in wire order and are reordered to compare.
 """
 
 import json
@@ -13,12 +15,19 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 
-from kiris import protocol, runs
-from kiris.convert import CHANNEL_NAMES
+from kiris import channels, protocol, runs
 
 IntArray = npt.NDArray[np.int64]
 JIG_HEADER = "take,round,code,top,mid,bot"
-MEAS_HEADER = "take,round,set_x1,set_x2,set_x3,set_x4,set_spare," + ",".join(CHANNEL_NAMES)
+MEAS_SETTINGS = "take,round,set_x1,set_x2,set_x3,set_x4,set_spare,"
+
+
+def meas_header(layout: channels.Layout) -> str:
+    """meas.csv's header: take, round, the five DAC codes, then the node-order channels."""
+    return MEAS_SETTINGS + ",".join(layout.names)
+
+
+MEAS_HEADER = meas_header(channels.SE3)
 
 
 class RawDataError(ValueError):
@@ -40,14 +49,15 @@ class LogEntry:
 
 @dataclass(frozen=True)
 class MeasRun:
-    """MEAS takes: every round's 12 codes (Q10 order), with each take's five DAC codes."""
+    """MEAS takes: every round's codes in node order, with each take's five DAC codes."""
 
     folder: Path
     meta: dict[str, object]
-    takes: tuple[IntArray, ...]  # each (rounds, 12)
+    takes: tuple[IntArray, ...]  # each (rounds, layout width), node order
     settings: tuple[tuple[int, ...], ...]  # x1-x4 and spare codes (DR-11 order) per take
     times: tuple[tuple[datetime, ...], ...]
     slow: int
+    layout: channels.Layout = channels.SE3
 
 
 @dataclass(frozen=True)
@@ -116,19 +126,38 @@ def parse_jig_csv(text: str) -> tuple[list[IntArray], list[int]]:
     return takes, [s[0] for s in settings]
 
 
-def parse_meas_csv(text: str) -> tuple[list[IntArray], list[tuple[int, ...]]]:
-    """meas.csv to per-take (rounds, 12) codes and each take's five DAC codes."""
+def parse_meas_csv(
+    text: str, layout: channels.Layout = channels.SE3
+) -> tuple[list[IntArray], list[tuple[int, ...]]]:
+    """meas.csv to per-take (rounds, width) node-order codes and each take's five DAC codes."""
     n_dacs = len(protocol.DAC_MUX_CHANNELS)
-    return _parse_csv(text, "meas.csv", MEAS_HEADER, n_dacs, protocol.N_MEAS_CODES)
+    return _parse_csv(text, "meas.csv", meas_header(layout), n_dacs, layout.width)
+
+
+def run_layout(meta: dict[str, object]) -> channels.Layout:
+    """The ADC layout a run was taken with (metadata `adc.mode`; absent: se3)."""
+    adc = meta.get("adc")
+    return channels.layout(adc.get("mode") if isinstance(adc, dict) else None)
 
 
 def _match_log(
-    folder: Path, meta: dict[str, object], takes: list[IntArray], tag: str
+    folder: Path,
+    meta: dict[str, object],
+    takes: list[IntArray],
+    tag: str,
+    layout: channels.Layout | None = None,
 ) -> tuple[tuple[tuple[datetime, ...], ...], int]:
-    """Check every CSV round against the log's D or J lines; return round times and slow."""
+    """Check every CSV round against the log's D or J lines; return round times and slow.
+
+    D lines arrive in wire order; `layout` puts them in the CSV's node order first.
+    """
     log = parse_log((folder / "serial.log").read_text())
     received = [(e.time, protocol.parse_line(e.text)) for e in log if e.direction == "<"]
     rounds = [(t, r.codes) for t, r in received if isinstance(r, protocol.Round) and r.tag == tag]
+    if layout is not None:
+        if any(len(c) != layout.width for _t, c in rounds):
+            raise RawDataError(f"{folder.name}: D lines do not match the {layout.name} layout")
+        rounds = [(t, tuple(channels.wire_to_node(c, layout).tolist())) for t, c in rounds]
     command = "JIG" if tag == "J" else "MEAS"
     ends = [r for _t, r in received if isinstance(r, protocol.End) and r.command == command]
     flat = [tuple(int(v) for v in row) for take in takes for row in take]
@@ -154,9 +183,18 @@ def load_jig_run(folder: Path) -> JigRun:
     return JigRun(folder, meta, tuple(takes), tuple(codes), times, slow)
 
 
-def load_meas_run(folder: Path) -> MeasRun:
-    """A run's meas.csv, cross-checked: every round must be a `D` line in the log."""
+def load_meas_run(folder: Path, layouts: frozenset[str] = frozenset({"se3"})) -> MeasRun:
+    """A run's meas.csv, cross-checked: every round must be a `D` line in the log.
+
+    `layouts` are the ADC layouts the caller can analyse; any other is refused, so an
+    se3 analysis never misreads a diff4 run (DR-29).
+    """
     meta = read_metadata(folder)
-    takes, settings = parse_meas_csv((folder / "meas.csv").read_text())
-    times, slow = _match_log(folder, meta, takes, "D")
-    return MeasRun(folder, meta, tuple(takes), tuple(settings), times, slow)
+    layout = run_layout(meta)
+    if layout.name not in layouts:
+        raise RawDataError(
+            f"{folder.name}: a {layout.name} run; this analysis reads {sorted(layouts)}"
+        )
+    takes, settings = parse_meas_csv((folder / "meas.csv").read_text(), layout)
+    times, slow = _match_log(folder, meta, takes, "D", layout)
+    return MeasRun(folder, meta, tuple(takes), tuple(settings), times, slow, layout)

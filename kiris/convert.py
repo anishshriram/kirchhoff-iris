@@ -5,7 +5,10 @@ Q10: every channel runs at GAIN_ONE, 125 uV per count, in the channel order
 x1-x4, h1-h4, y1-y3, ref. Q11 C0 gives each channel a gain and an offset relative
 to ADS #3 A3; until C0 exists the identity calibration is used. Network units are
 volts relative to ref (Q3), so a reading becomes a network value by subtracting the
-ref channel. Q7: the jig ratio R_test / R_gold = (mid - bot) / (top - mid), in which
+ref channel. DR-29 (diff4 layout, `kiris.channels`): each chip reads its signals
+against ref on its own A3, so a differential code times the LSB already *is* the
+node minus ref, with no subtraction across chips; the single-ended refs give ref's
+absolute level on each chip. Q7: the jig ratio R_test / R_gold = (mid - bot) / (top - mid), in which
 ADC gain error and supply drift cancel.
 """
 
@@ -14,6 +17,7 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 
+from kiris import channels
 from kiris.network import HIDDEN_NAMES, INPUT_NAMES, OUTPUT_NAMES
 from kiris.protocol import DAC_MAX
 
@@ -62,6 +66,34 @@ def relative_to_ref(volts: npt.ArrayLike) -> FloatArray:
     if v.shape[-1] != N_CHANNELS:
         raise ValueError(f"expected {N_CHANNELS} channels, got shape {v.shape}")
     return np.delete(v, REF_INDEX, axis=-1) - v[..., REF_INDEX : REF_INDEX + 1]
+
+
+def network_units(
+    codes: npt.ArrayLike, layout: channels.Layout, calibration: Calibration = IDENTITY
+) -> FloatArray:
+    """Codes (..., width) in node order to network units (..., 11): x1-x4, h1-h4, y1-y3.
+
+    se3: calibrated volts minus the ref channel (Q3). diff4: the differential codes
+    times the LSB (DR-29); its C0 calibration is not defined yet, so only the identity.
+    """
+    if layout.name == "se3":
+        return relative_to_ref(calibrated_volts(codes, calibration))
+    if calibration != IDENTITY:
+        raise ValueError("diff4 runs have no C0 calibration yet (DR-29)")
+    volts = codes_to_volts(codes)
+    if volts.shape[-1] != layout.width:
+        raise ValueError(f"expected {layout.width} channels, got shape {volts.shape}")
+    return volts[..., : N_CHANNELS - 1]
+
+
+def ref_volts(codes: npt.ArrayLike, layout: channels.Layout) -> FloatArray:
+    """Ref's absolute level (..., n_refs): one column for se3, one per chip for diff4."""
+    volts = codes_to_volts(codes)
+    if volts.shape[-1] != layout.width:
+        raise ValueError(f"expected {layout.width} channels, got shape {volts.shape}")
+    refs = [layout.index(n) for n in layout.names if n.startswith("ref")]
+    result: FloatArray = volts[..., refs]
+    return result
 
 
 def jig_ratio(codes: npt.ArrayLike) -> FloatArray:
