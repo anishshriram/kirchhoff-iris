@@ -2,7 +2,7 @@
 
 Each run folder is dispatched on its metadata's experiment: E0, E1a, C0 and BENCH so
 far; later experiments add their analysis here. Pack runs are analysed together as one
-selection (results/pack; placement.csv only changes through `pack select
+selection, keeping the fixed bags (results/pack; placement.csv only changes through `pack select
 --write-placement`). Parts and C1 runs are inputs to the BENCH model
 (data/build/bench.json) and are listed, not analysed on their own. Fake runs never
 reach data/raw/ (kiris.runs), so everything found is real data.
@@ -19,6 +19,7 @@ from kiris.experiments import (
     e0,
     e1a_report,
     pack,
+    pack_bags,
     pack_report,
 )
 from kiris.rawdata import IncompleteRunError, load_jig_run, read_metadata
@@ -78,7 +79,10 @@ def main(raw: Path = paths.RAW_DIR, out: Path = paths.RESULTS_DIR) -> int:
 def pack_results(folders: list[Path], out: Path) -> int:
     """Re-run the pack selection into results/pack; 1 if it can't be made (Q7)."""
     try:
-        selection = pack.select(pack.load_readings(folders, pack.load_remeasure()))
+        complete, skipped = pack.complete_folders(folders)
+        for note in skipped:
+            print(f"results: pack: {note}")
+        selection = pack_bags.selection_for(pack.load_readings(complete, pack.load_remeasure()))
     except (ValueError, OSError) as err:
         print(f"results: pack: {err}", file=sys.stderr)
         return 1

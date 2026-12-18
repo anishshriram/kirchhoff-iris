@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from kiris import capture, paths, placement, results
-from kiris.experiments import pack
+from kiris.experiments import pack, pack_bags
 from kiris.fake_firmware import FakeBench
 from kiris.instrument import FakeInstrument, open_instrument
 
@@ -23,6 +23,12 @@ DATE = datetime.fromisoformat("2026-12-13T12:00:00-05:00")
 @pytest.fixture(autouse=True)
 def no_port(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("KIRIS_PORT", "")
+
+
+@pytest.fixture(autouse=True)
+def no_fixed_bags(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """These cases select afresh; the repo's recorded bags belong to the real pack."""
+    monkeypatch.setattr(pack_bags, "BAGS_FILE", tmp_path / "no_bags.json")
 
 
 def readings(ratios: list[float]) -> dict[int, pack.Reading]:

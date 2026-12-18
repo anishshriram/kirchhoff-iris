@@ -1,7 +1,7 @@
 {
   "parts_measured": 40,
   "parts_usable": 39,
-  "median_ratio_all_40": 0.9984813137136859,
+  "median_ratio_all_40": 0.9983618393689826,
   "excluded": [
     {
       "part_number": 2,
@@ -10,35 +10,19 @@
       "take": 2
     }
   ],
-  "max_pair_mismatch_percent": 0.022729288240730876,
-  "remeasure": [
-    {
-      "bag": "DIV",
-      "part_number": 29,
-      "reason": "charger plugged in before take 5 (owner, 2026-12-17)"
-    },
-    {
-      "bag": "INV-x1 b",
-      "part_number": 25,
-      "reason": "charger plugged in before take 5 (owner, 2026-12-17)"
-    },
-    {
-      "bag": "INV-x2 b",
-      "part_number": 30,
-      "reason": "charger plugged in before take 5 (owner, 2026-12-17)"
-    }
-  ],
+  "max_pair_mismatch_percent": 0.024669307978880357,
+  "remeasure": [],
   "assignments": [
     {
       "bag": "DIV",
       "part_number": 29,
       "position_id": null,
-      "ratio": 0.9984883201300596,
-      "ohms": 9984.883201300596,
-      "run": "Pack_2026-12-17T16-49",
-      "take": 9,
-      "round_sd_percent": 0.3375824505749817,
-      "remeasure": "charger plugged in before take 5 (owner, 2026-12-17)"
+      "ratio": 0.9982493714406528,
+      "ohms": 9982.493714406528,
+      "run": "Pack_2026-12-17T20-26",
+      "take": 2,
+      "round_sd_percent": 0.2538695784657898,
+      "remeasure": null
     },
     {
       "bag": "DIV",
@@ -66,12 +50,12 @@
       "bag": "INV-x1 b",
       "part_number": 25,
       "position_id": "L1.x1bar.rb",
-      "ratio": 0.9935961651711551,
-      "ohms": 9935.961651711552,
-      "run": "Pack_2026-12-17T16-49",
-      "take": 5,
-      "round_sd_percent": 0.21948875176243426,
-      "remeasure": "charger plugged in before take 5 (owner, 2026-12-17)"
+      "ratio": 0.9935229174246963,
+      "ohms": 9935.229174246964,
+      "run": "Pack_2026-12-17T20-26",
+      "take": 1,
+      "round_sd_percent": 0.19724746838093665,
+      "remeasure": null
     },
     {
       "bag": "INV-x2 a",
@@ -88,12 +72,12 @@
       "bag": "INV-x2 b",
       "part_number": 30,
       "position_id": "L1.x2bar.rb",
-      "ratio": 0.9956559065673888,
-      "ohms": 9956.559065673888,
-      "run": "Pack_2026-12-17T16-49",
-      "take": 10,
-      "round_sd_percent": 0.3076975268120747,
-      "remeasure": "charger plugged in before take 5 (owner, 2026-12-17)"
+      "ratio": 0.9955546945444548,
+      "ohms": 9955.546945444548,
+      "run": "Pack_2026-12-17T20-26",
+      "take": 3,
+      "round_sd_percent": 0.1733563398476839,
+      "remeasure": null
     },
     {
       "bag": "INV-x3 a",
