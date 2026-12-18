@@ -1,0 +1,25 @@
+{
+  "run_id": "C1_2026-12-17T22-06",
+  "experiment": "C1",
+  "date": "2026-12-17T22:06:39-05:00",
+  "kiris_git": "d030e2122750ddae77b60bfaa6b52084d32441b3",
+  "firmware_git": "aef6a6518a353a2fddc3d2ee45ec9788c3175e6e",
+  "placement_version": "3693c05a636034883784b8306b254149fae94418d05519eb6383f6adfee8f851",
+  "calibration_version": "6e9defe845fd2a52cc63f34be32e15278d396e7b00b85a3d6d1e0b8c087a9f47",
+  "boards_present": [
+    "IO",
+    "JIG",
+    "BENCH"
+  ],
+  "power": "laptop battery",
+  "adc": {
+    "gain": "GAIN_ONE",
+    "sps": 128,
+    "n_avg": 200
+  },
+  "settle_ms": 5,
+  "notes": "floating-A2 test, A2 FLOATING: A0 j30-D j20, A1 j31-ref, A2 j32-open, A3 j33-D h15; jumper g15-h20; DAC off; D1 out",
+  "firmware_ver": "VER kirchhoff_iris aef6a6518a353a2fddc3d2ee45ec9788c3175e6e i2c_hz=100000 gain=1 sps=128 settle_ms=5 failsafe_ms=3000 order=0,1 dac_mux=0,1,4,5,6",
+  "firmware_matches_repo": true,
+  "fake": false
+}
