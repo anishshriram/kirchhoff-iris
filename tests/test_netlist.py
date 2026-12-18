@@ -118,7 +118,7 @@ def test_s5_cases_and_runs() -> None:
     assert all(c.values.ohms[k] == v for k, v in measured.items())
     runs = s5.runs(cases)
     gated = [r for r in runs if r.limit_mv is not None]
-    assert len(gated) == 6 and len(runs) == 8
+    assert len(gated) == 8 and len(runs) == 9  # the 88 dB run is reported, not gated
     assert len({r.name for r in runs}) == len(runs)  # one netlist file each
 
 
@@ -143,3 +143,24 @@ def test_model_nodes_match_circuit_simulate(built: Built) -> None:
     nodes = circuit.simulate(positions, model_params(values), x)
     got = s5.model_nodes(positions, values, x)
     assert got[0, -3:] == pytest.approx(nodes.y[0])
+
+
+def test_model_gets_the_netlists_gain_and_leakage(built: Built) -> None:
+    _, ohms = built
+    values = Values(ohms, dict.fromkeys(pos.OPAMPS, 0.0))
+    assert model_params(values).aol == float("inf")
+    as_built = model_params(values, Parts())
+    assert (as_built.aol, as_built.diode_leak) == (spice.OpAmpModel().avol, spice.DIODE_IS)
+    ideal = model_params(values, Parts(True, True))
+    assert ideal.aol == 1e9 and ideal.diode_leak == 1e-14
+    assert model_params(values, Parts(avol=s5.MIN_AOL)).aol == pytest.approx(25_118.86, rel=1e-6)
+
+
+def test_worst_cases_grow_with_each_term(built: Built) -> None:
+    positions, ohms = built
+    x = np.random.default_rng(0).uniform(-1, 1, (40, 4))
+    worst = s5.worst_cases(positions, Values(ohms, dict.fromkeys(pos.OPAMPS, 0.0)), x)
+    typical, gain, leak, both = worst.values()
+    assert 0 < typical["y_mv"] < gain["y_mv"]
+    assert leak["y_mv"] > typical["y_mv"]
+    assert both["y_mv"] >= max(gain["y_mv"], leak["y_mv"]) * 0.9

@@ -8,6 +8,7 @@ DR-12) exactly the same values, so S5 compares SPICE with the model like for lik
 The ref buffer is the only op-amp the model doesn't have: it enters as v_ref.
 """
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -32,10 +33,20 @@ class Values:
         return self.v5 * self.div_bot / (self.div_top + self.div_bot) + self.ref_vos
 
 
-def model_params(values: Values) -> circuit.CircuitParams:
-    """The circuit model's parameters for the same parts (S2 equations, DR-12)."""
+def model_params(values: Values, parts: "Parts | None" = None) -> circuit.CircuitParams:
+    """The circuit model's parameters for the same parts (S2 equations, DR-12).
+
+    With `parts`, the model also gets the netlist's open-loop gain and diode reverse
+    current (DR-28); without, it is the ideal-op-amp, ideal-diode model.
+    """
+    aol, leak = parts.model_terms() if parts else (math.inf, 0.0)
     return circuit.CircuitParams(
-        ohms=dict(values.ohms), vos=dict(values.vos), v_ref=values.v_ref, v_5v=values.v5
+        ohms=dict(values.ohms),
+        vos=dict(values.vos),
+        v_ref=values.v_ref,
+        v_5v=values.v5,
+        aol=aol,
+        diode_leak=leak,
     )
 
 
@@ -61,7 +72,8 @@ def _stage_parts(
 
 
 IDEAL_DIODE = "dideal"
-IDEAL_DIODE_MODEL = f".model {IDEAL_DIODE} D(Is=1e-14 N=1 Rs=0)"  # leakage 10 fA, no Rs
+IDEAL_DIODE_IS = 1e-14  # A: 10 fA
+IDEAL_DIODE_MODEL = f".model {IDEAL_DIODE} D(Is={IDEAL_DIODE_IS:g} N=1 Rs=0)"
 IDEAL_AVOL = 1e9  # gain error ~nV; 1e12 left the .op ill-conditioned (ref moved 37 uV)
 
 
@@ -69,16 +81,24 @@ IDEAL_AVOL = 1e9  # gain error ~nV; 1e12 left the .op ill-conditioned (ref moved
 class Parts:
     """How the active parts are modelled: the datasheet op-amp and 1N4148, or near-ideal.
 
-    Near-ideal parts remove the two effects the circuit model leaves out (finite open-loop
-    gain, diode leakage), so SPICE and the model must then agree to well under a microvolt.
+    Near-ideal parts remove the two DR-28 effects (finite open-loop gain, diode leakage),
+    so SPICE and the plain model must then agree to well under a microvolt.
     """
 
     ideal_opamp: bool = False
     ideal_diode: bool = False
+    avol: float | None = None  # overrides the typical 398k (e.g. the datasheet minimum)
 
     def opamp(self) -> spice.OpAmpModel:
-        """The op-amp model: MCP6002 figures (DR-19), or the same with Avol = 1e9."""
-        return spice.OpAmpModel(avol=IDEAL_AVOL) if self.ideal_opamp else spice.OpAmpModel()
+        """The op-amp model: MCP6002 figures (DR-19), or the same with Avol = 1e9 or `avol`."""
+        if self.ideal_opamp:
+            return spice.OpAmpModel(avol=IDEAL_AVOL)
+        return spice.OpAmpModel(avol=self.avol) if self.avol else spice.OpAmpModel()
+
+    def model_terms(self) -> tuple[float, float]:
+        """The DR-28 model terms for these parts: open-loop gain and diode reverse current."""
+        leak = IDEAL_DIODE_IS if self.ideal_diode else spice.DIODE_IS
+        return self.opamp().avol, leak
 
 
 def full_netlist(

@@ -24,6 +24,7 @@ DIODE_LIB = "cmp/standard.dio"
 LIB_LINK = "lib"  # beside each netlist, a link to LTSPICE_LIB: no local path in the netlist
 OPAMP_MODEL = "level2"
 DIODE_MODEL = "1N4148"
+DIODE_IS = 2.52e-9  # the library's 1N4148 (cmp/standard.dio): its reverse current, A
 DIVIDER_OHMS = 10_000.0  # Q6: ref is 5V / 2 from a 10k/10k divider
 DIVIDER_FARADS = 10e-6
 SUPPLY_NODE = "vcc"

@@ -14,22 +14,17 @@ and the diode LTspice's 1N4148 (DR-19). Three cases, each gated:
 The model gets exactly the case's values (`kiris.netlist.model_params`); every signal
 node (x-bar, h, h-bar, y, V from ref) and ref itself are compared.
 
-Each case also runs with near-ideal active parts (Avol 1e9, a 10 fA diode): that run
-must agree to IDENTITY_LIMIT_MV, which shows the netlist and the model are the same
-circuit, so the as-built gap is only the two effects the model leaves out. Case A then
-runs with one of them at a time, which splits the gap into a budget (not gated).
+Each run's model gets the same open-loop gain and diode reverse current as its netlist
+(DR-28). Each case also runs with near-ideal active parts (Avol 1e9, a 10 fA diode):
+that run must agree to IDENTITY_LIMIT_MV, which shows the netlist and the model are the
+same circuit. Case A also runs with one effect at a time. Every run also reports its
+gap to the model without the DR-28 terms (`without_terms_mv`, not gated).
 """
 
-import csv
-import json
+import math
 import sys
-from dataclasses import asdict, dataclass
-from pathlib import Path
+from dataclasses import dataclass, replace
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 
 from kiris import circuit, config, data, ltspice, network, paths, placement, weights_file
@@ -42,6 +37,8 @@ from kiris.spice import REF_NODE
 
 LIMIT_MV = 0.1  # roadmap 1.6
 IDENTITY_LIMIT_MV = 0.001  # near-ideal parts: what is left is solver precision
+MIN_AOL = 10 ** (88 / 20)  # MCP6002 datasheet minimum A_OL, 88 dB (DS20001733L; typical 112)
+MAX_LEAK = 25e-9  # 1N4148 maximum reverse current at 20 V, 25 C (ours see 0.5-2 V)
 VOS_LIMIT_V = 4.5e-3  # MCP6002 datasheet maximum (DR-12 used the same range)
 VOS_SEED = 6  # case B's offsets are fixed so the netlist is reproducible
 NETLIST_DIR = paths.REPO_ROOT / "hardware" / "ltspice" / "s5"
@@ -92,6 +89,7 @@ class CaseResult:
     worst_mv: float
     ref_dev_mv: float  # absolute ref, SPICE minus the model's v_ref
     ok: bool
+    without_terms_mv: float  # worst |SPICE - model| with the DR-28 terms off
 
 
 def flowers() -> tuple[tuple[pos.Position, ...], FloatArray]:
@@ -140,9 +138,11 @@ def node_names() -> list[str]:
     return [n for _, names in GROUPS for n in names]
 
 
-def model_nodes(positions: tuple[pos.Position, ...], values: Values, x: FloatArray) -> FloatArray:
+def model_nodes(
+    positions: tuple[pos.Position, ...], values: Values, x: FloatArray, parts: Parts | None = None
+) -> FloatArray:
     """The circuit model's nodes (flowers, nodes), V from ref, in `node_names` order."""
-    nodes = circuit.simulate(positions, model_params(values), x)
+    nodes = circuit.simulate(positions, model_params(values, parts), x)
     return np.column_stack([nodes.xbar, nodes.h, nodes.hbar, nodes.y])
 
 
@@ -158,17 +158,26 @@ IDEAL = "ideal parts"
 
 
 def runs(case_list: list[Case]) -> list[Run]:
-    """Each case as built and with ideal parts (both gated), then case A's budget runs."""
+    """Each case as built and with ideal parts, then case A with one effect at a time."""
     out = [Run(c, Parts(), AS_BUILT, LIMIT_MV) for c in case_list]
     out += [Run(c, Parts(True, True), IDEAL, IDENTITY_LIMIT_MV) for c in case_list]
     first = case_list[0]
-    out.append(Run(first, Parts(ideal_diode=True), "open-loop gain only", None))
-    out.append(Run(first, Parts(ideal_opamp=True), "diode leakage only", None))
+    out.append(Run(first, Parts(ideal_diode=True), "open-loop gain only", LIMIT_MV))
+    out.append(Run(first, Parts(ideal_opamp=True), "diode leakage only", LIMIT_MV))
+    # Reported, not gated: D2's drop is a constant 0.6 V in the model, and the (-) nodes an
+    # off h ends on are taken at Vos; both errors scale as 1/A (DR-28).
+    out.append(Run(first, Parts(avol=MIN_AOL), "open-loop gain 88 dB", None))
     return out
 
 
-def compare(run: Run, sim: FloatArray, ref: FloatArray, model: FloatArray) -> CaseResult:
-    """Max |SPICE - model| per node and over the run, against the run's limit."""
+def compare(
+    run: Run, sim: FloatArray, ref: FloatArray, model: FloatArray, plain: FloatArray | None = None
+) -> CaseResult:
+    """Max |SPICE - model| per node and over the run, against the run's limit.
+
+    `plain` is the model without the DR-28 terms (defaults to `model`).
+    """
+    plain = model if plain is None else plain
     dev = np.abs(sim - model) * 1e3
     names = node_names()
     flower, column = np.unravel_index(int(np.argmax(dev)), dev.shape)
@@ -186,6 +195,7 @@ def compare(run: Run, sim: FloatArray, ref: FloatArray, model: FloatArray) -> Ca
         worst,
         ref_dev,
         limit is None or (worst <= limit and ref_dev <= limit),
+        float(np.max(np.abs(sim - plain)) * 1e3),
     )
 
 
@@ -200,88 +210,40 @@ def run_case(
     net.directives += [".param n=1", f".step param n 1 {len(x)} 1", ".op"]
     traces = ltspice.run(found, net.text(), NETLIST_DIR, run.name)[0]
     sim, ref = spice_nodes(traces)
-    model = model_nodes(positions, case.values, x)
-    return compare(run, sim, ref, model), sim, model
+    model = model_nodes(positions, case.values, x, run.parts)
+    plain = model_nodes(positions, case.values, x)
+    return compare(run, sim, ref, model, plain), sim, model
 
 
 Outcome = tuple[CaseResult, FloatArray, FloatArray]
 
 
-def write_deviations(results: list[Outcome], path: Path) -> None:
-    """Every flower and node of the as-built runs (the gated, physical ones)."""
-    with path.open("w", newline="") as stream:
-        writer = csv.writer(stream, lineterminator="\n")
-        writer.writerow(["case", "flower", "node", "spice_v", "model_v", "dev_mv"])
-        for result, sim, model in results:
-            if result.parts != AS_BUILT:
-                continue
-            for i in range(sim.shape[0]):
-                for j, name in enumerate(node_names()):
-                    dev = (sim[i, j] - model[i, j]) * 1e3
-                    row = [result.name, i + 1, name, f"{sim[i, j]:.9f}", f"{model[i, j]:.9f}"]
-                    writer.writerow([*row, f"{dev:+.6f}"])
-
-
-def plot(results: list[CaseResult], path: Path) -> None:
-    """Max |SPICE - model| per node: as-built cases, and case A's budget."""
-    names = node_names()
-    as_built = [r for r in results if r.parts == AS_BUILT]
-    budget = [r for r in results if r.name == as_built[0].name and r.parts != IDEAL]
-    fig, axes = plt.subplots(2, 1, figsize=(9, 6.4), sharex=True)
-    for ax, group, title in (
-        (axes[0], as_built, "as built (MCP6002 level2, 1N4148), per case"),
-        (axes[1], budget, f"case {as_built[0].name}: one effect at a time"),
-    ):
-        width = 0.8 / len(group)
-        for k, r in enumerate(group):
-            xs = np.arange(len(names)) + (k - (len(group) - 1) / 2) * width
-            label = f"case {r.name}" if group is as_built else r.parts
-            ax.bar(xs, [max(r.max_dev_mv[n], 1e-6) * 1e3 for n in names], width, label=label)
-        ax.axhline(LIMIT_MV * 1e3, color="black", linewidth=0.8, linestyle="--", label="limit")
-        ax.set_yscale("log")
-        ax.set_ylabel("max |SPICE - model| (µV)")
-        ax.set_title(title, fontsize=10)
-        ax.legend(fontsize=8, loc="upper left", ncols=4)
-    axes[1].set_xticks(np.arange(len(names)), names)
-    fig.suptitle("S5: full netlist against the circuit model, 150 flowers")
-    fig.tight_layout()
-    fig.savefig(path, dpi=120)
-    plt.close(fig)
-
-
-def write_results(results: list[Outcome], out: Path = RESULTS_S5) -> None:
-    """summary.json, deviations.csv and s5.png."""
-    out.mkdir(parents=True, exist_ok=True)
-    plain = [r for r, _, _ in results]
-    summary = {
-        "limit_mv": LIMIT_MV,
-        "identity_limit_mv": IDENTITY_LIMIT_MV,
-        "passed": all(r.ok for r in plain),
-        "runs": [asdict(r) for r in plain],
+def worst_cases(
+    positions: tuple[pos.Position, ...], values: Values, x: FloatArray
+) -> dict[str, dict[str, float]]:
+    """Model only: how far each DR-28 term moves h and y (max over flowers, mV)."""
+    base = model_params(values)
+    plain = model_nodes(positions, values, x)
+    terms = {
+        "typical (112 dB, 2.52 nA)": (Parts().model_terms()),
+        "gain 88 dB (datasheet minimum)": (MIN_AOL, 0.0),
+        "leakage 25 nA (datasheet maximum at 20 V)": (math.inf, MAX_LEAK),
+        "both worst": (MIN_AOL, MAX_LEAK),
     }
-    (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    write_deviations(results, out / "deviations.csv")
-    plot(plain, out / "s5.png")
-
-
-def report(results: list[CaseResult]) -> str:
-    """The console report, one block per run."""
-    lines = [f"S5: full netlist vs circuit model, 150 flowers (limit {LIMIT_MV} mV)"]
-    for r in results:
-        verdict = "budget" if r.limit_mv is None else ("ok" if r.ok else "NOT ok")
-        lines.append(
-            f"  case {r.name}, {r.parts}: worst {r.worst_mv * 1e3:.2f} µV on {r.worst_node} "
-            f"(flower {r.worst_flower}); ref {r.ref_dev_mv * 1e3:.2f} µV; {verdict}"
-        )
-        groups = [
-            f"{label} {max(r.max_dev_mv[n] for n in names) * 1e3:.2f}" for label, names in GROUPS
-        ]
-        lines.append("    max per group (µV): " + ", ".join(groups))
-    return "\n".join(lines)
+    out = {}
+    for label, (aol, leak) in terms.items():
+        params = replace(base, aol=aol, diode_leak=leak)
+        nodes = circuit.simulate(positions, params, x)
+        dev = np.column_stack([nodes.xbar, nodes.h, nodes.hbar, nodes.y]) - plain
+        h, y = np.abs(dev[:, 4:8]).max(), np.abs(dev[:, 12:]).max()
+        out[label] = {"h_mv": float(h) * 1e3, "y_mv": float(y) * 1e3}
+    return out
 
 
 def main() -> int:
     """Run S5 and write results/S5; exit 2 if LTspice is not set up, 1 if the gate fails."""
+    from kiris.experiments.s5_report import report, write_results  # it imports this module
+
     config.load_env()
     try:
         found = ltspice.setup()
@@ -290,9 +252,14 @@ def main() -> int:
         return 2
     positions, x = flowers()
     rows = placement.read(paths.PLACEMENT_CSV)
-    results = [run_case(found, r, positions, x) for r in runs(cases(rows, divider_pair()))]
-    write_results(results)
+    case_list = cases(rows, divider_pair())
+    results = [run_case(found, r, positions, x) for r in runs(case_list)]
+    worst = worst_cases(positions, case_list[0].values, x)
+    write_results(results, worst)
     print(report([r for r, _, _ in results]))
+    print("DR-28 terms alone, case A, max shift (mV):")
+    for label, shift in worst.items():
+        print(f"  {label}: h {shift['h_mv']:.3f}, y {shift['y_mv']:.3f}")
     return 0 if all(r.ok for r, _, _ in results) else 1
 
 
