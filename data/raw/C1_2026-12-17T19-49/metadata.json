@@ -1,0 +1,25 @@
+{
+  "run_id": "C1_2026-12-17T19-49",
+  "experiment": "C1",
+  "date": "2026-12-17T19:49:14-05:00",
+  "kiris_git": "aef6a6518a353a2fddc3d2ee45ec9788c3175e6e",
+  "firmware_git": "aef6a6518a353a2fddc3d2ee45ec9788c3175e6e",
+  "placement_version": "703b982c9daf71ebbfce79e6244ccc3cc2f491adab118d292814c2ea115aa188",
+  "calibration_version": "8a80b4c150ad89f39099763565829ab28cb3ac52d9a4713afccb5985d3159a99",
+  "boards_present": [
+    "IO",
+    "JIG",
+    "BENCH"
+  ],
+  "power": "laptop battery",
+  "adc": {
+    "gain": "GAIN_ONE",
+    "sps": 128,
+    "n_avg": 200
+  },
+  "settle_ms": 5,
+  "notes": "C1 quiet-node check with discard (DR-27): out-h jumper g15-h20, DAC wires off j7/j5/j3, D1 out, ADS2 A2 open; after Uno GND reseat; rerun after missing jumper (C1_2026-12-17T19-39 invalid)",
+  "firmware_ver": "VER kirchhoff_iris aef6a6518a353a2fddc3d2ee45ec9788c3175e6e i2c_hz=100000 gain=1 sps=128 settle_ms=5 failsafe_ms=3000 order=0,1 dac_mux=0,1,4,5,6",
+  "firmware_matches_repo": true,
+  "fake": false
+}
