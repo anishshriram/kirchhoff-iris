@@ -38,6 +38,7 @@ smoke: venv-check
 
 # LTspice simulations (S4); needs LTSPICE_EXE and LTSPICE_LIB in .env, writes results/S4.
 sim: venv-check
+	$(BIN)/python -m kiris.experiments.s3
 	$(BIN)/python -m kiris.experiments.s4_report
 
 # Uno firmware: clean build with all warnings; fails only on warnings in firmware/ (DR-10).
