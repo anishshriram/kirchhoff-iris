@@ -5,12 +5,11 @@ R_part/R_gold ratios. Selection uses those ratios; placement's measured_ohms is
 ratio times the nominal 10k GOLD value, as specified in the C2 handoff.
 """
 
-import argparse
 import json
 import re
 import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 from itertools import combinations
 from pathlib import Path
@@ -18,10 +17,10 @@ from statistics import median
 
 import numpy as np
 
-from kiris import paths, placement, positions, runs
+from kiris import paths, positions, runs
 from kiris.convert import jig_ratio
 from kiris.experiments import pack_report
-from kiris.rawdata import load_jig_run
+from kiris.rawdata import load_jig_run, read_metadata
 
 PART_NUMBERS = frozenset(range(1, 41))
 MIN_RATIO = 0.98
@@ -38,6 +37,9 @@ TAKE_NOTE = re.compile(
     r"take\s+k\s*=\s*part\s*#\s*(?:k\b|\(\s*(\d{1,2}|NN\s*-\s*1)\s*\+\s*k\s*\))", re.I
 )
 REMEASURE_FILE = paths.DATA_DIR / "build" / "pack_remeasure.json"
+# A re-measure run names its parts take by take: "re-measure: take 1 = #25, take 2 = #29"
+REMEASURE_NOTE = re.compile(r"\bre-?measure\b", re.I)
+TAKE_PART = re.compile(r"\btake\s+(\d+)\s*=\s*#\s*(\d{1,2})\b", re.I)
 RF_IDS = tuple(
     [f"L1.{name}.rf" for name in ("h1", "h2", "h3", "h4")]
     + [f"L2.{name}.rf" for name in ("y1", "y2", "y3")]
@@ -85,16 +87,33 @@ class Selection:
     max_pair_mismatch_percent: float
 
 
-def _note_range(notes: str, run: str) -> range:
-    match = PACK_NOTE.search(notes)
-    take = TAKE_NOTE.search(notes)
-    if match is None or JIG_NOTE.search(notes) is None or take is None:
+def _remeasure_parts(notes: str, run: str) -> list[int]:
+    """Parts of a re-measure run, take 1 first; takes must run 1..n, parts be distinct."""
+    pairs = [(int(t), int(n)) for t, n in TAKE_PART.findall(notes)]
+    takes = [t for t, _ in pairs]
+    numbers = [n for _, n in pairs]
+    if not pairs or takes != list(range(1, len(pairs) + 1)):
+        raise PackError(f"{run}: re-measure notes need 'take 1 = #NN, take 2 = #NN, ...'")
+    if len(set(numbers)) != len(numbers) or not set(numbers) <= PART_NUMBERS:
+        raise PackError(f"{run}: re-measure parts must be distinct and within #1-#40")
+    return numbers
+
+
+def _note_range(notes: str, run: str) -> Sequence[int]:
+    """The part measured in each take, from the run's notes (DR-21 wording required)."""
+    if JIG_NOTE.search(notes) is None:
         raise PackError(f"{run}: notes need a 10k pack range, take mapping, and jig holes")
     if (
         re.search(r"by the leads", notes, re.I) is None
         or re.search(r"3\s*min(?:ute)?s?\s*wait", notes, re.I) is None
     ):
         raise PackError(f"{run}: notes need 'by the leads, 3 min wait' (DR-21)")
+    match = PACK_NOTE.search(notes)
+    take = TAKE_NOTE.search(notes)
+    if match is None and REMEASURE_NOTE.search(notes) is not None:
+        return _remeasure_parts(notes, run)
+    if match is None or take is None:
+        raise PackError(f"{run}: notes need a 10k pack range, take mapping, and jig holes")
     start, stop = (int(value) for value in match.groups())
     if start < 1 or stop > 40 or start > stop:
         raise PackError(f"{run}: part range must be within #1-#40 and ascending")
@@ -121,6 +140,28 @@ def _run_suffix(run: str) -> int:
     if match is None:
         raise PackError(f"{run}: invalid Pack run ID")
     return int(match.group(1)) if match.group(1) else 1
+
+
+def complete_folders(folders: Sequence[Path]) -> tuple[list[Path], list[str]]:
+    """Pack runs to use, and a note for each run whose notes record an early stop."""
+    complete: list[Path] = []
+    skipped: list[str] = []
+    for folder in folders:
+        if runs.stopped_early(read_metadata(folder)):
+            skipped.append(f"{folder.name}: skipped, stopped early (its notes say so)")
+        else:
+            complete.append(folder)
+    return complete, skipped
+
+
+def take_parts(folders: Sequence[Path]) -> dict[str, int]:
+    """Part number by "run#takeK", the form placement.csv's measured_run uses."""
+    found: dict[str, int] = {}
+    for folder in folders:
+        meta = read_metadata(folder)
+        for take, number in enumerate(_note_range(str(meta["notes"]), folder.name), start=1):
+            found[f"{folder.name}#take{take}"] = number
+    return found
 
 
 def load_readings(
@@ -241,81 +282,11 @@ def select(readings: Mapping[int, Reading]) -> Selection:
     return Selection(tuple(assignments), excluded, all_median, largest)
 
 
-def filled_placement(rows: list[placement.Row], selection: Selection) -> list[placement.Row]:
-    """Fill only empty fixed-part cells; preserve every other placement row (DR-13)."""
-    assigned = {
-        a.position_id: a.reading for a in selection.assignments if a.position_id is not None
-    }
-    if len(assigned) != 23:
-        raise PackError("selection must assign exactly 23 position IDs")
-    by_id = {row.position_id: row for row in rows}
-    if len(by_id) != len(rows):
-        raise PackError("placement.csv has duplicate position IDs")
-    missing = sorted(assigned.keys() - by_id.keys())
-    if missing:
-        raise PackError("placement.csv lacks assigned IDs: " + ", ".join(missing))
-    for position_id in assigned:
-        row = by_id[position_id]
-        if row.source != placement.SORTED_PACK or row.measured_ohms or row.measured_run or row.rows:
-            raise PackError(f"{position_id}: placement row is filled or is not a sorted-pack part")
-    return [
-        replace(
-            row,
-            measured_ohms=f"{assigned[row.position_id].ratio * GOLD_NOMINAL_OHMS:.6f}",
-            measured_run=f"{assigned[row.position_id].run}#take{assigned[row.position_id].take}",
-        )
-        if row.position_id in assigned
-        else row
-        for row in rows
-    ]
-
-
-def _protected_output(path: Path) -> bool:
-    return any(
-        path.resolve().is_relative_to(root.resolve())
-        for root in (paths.RAW_DIR, paths.CALIBRATION_DIR)
-    )
-
-
 def main(argv: list[str] | None = None) -> int:
-    """Select the pack from raw runs; placement changes only with --write-placement."""
-    parser = argparse.ArgumentParser(description="Select matched 10k pack parts from JIG runs")
-    parser.add_argument("action", choices=["select"])
-    parser.add_argument("--raw-dir", type=Path, default=paths.RAW_DIR)
-    parser.add_argument("--out-dir", type=Path, default=paths.RESULTS_DIR / "pack")
-    parser.add_argument("--placement", type=Path, default=paths.PLACEMENT_CSV)
-    parser.add_argument("--write-placement", action="store_true")
-    parser.add_argument("--remeasure", type=Path, default=REMEASURE_FILE)
-    args = parser.parse_args(argv)
-    try:
-        if _protected_output(args.out_dir) or (
-            args.write_placement and _protected_output(args.placement)
-        ):
-            raise PackError("output cannot be inside data/raw or data/calibration")
-        folders = sorted(p for p in args.raw_dir.glob("Pack_*") if p.is_dir())
-        selection = select(load_readings(folders, load_remeasure(args.remeasure)))
-        updated = (
-            filled_placement(placement.read(args.placement), selection)
-            if args.write_placement
-            else None
-        )
-        pack_report.write_results(selection, args.out_dir)
-        if updated is not None:
-            pack_report.atomic_write(args.placement, placement.to_text(updated))
-    except (PackError, OSError, ValueError) as error:
-        print(f"pack: {error}", file=sys.stderr)
-        return 1
-    print(
-        f"pack: {len(selection.excluded)} excluded; "
-        f"largest pair mismatch {selection.max_pair_mismatch_percent:.5f}%"
-    )
-    for assignment in selection.assignments:
-        if assignment.reading.remeasure is not None:
-            print(
-                f"pack: re-measure #{assignment.reading.number} ({assignment.bag}): "
-                f"{assignment.reading.remeasure}"
-            )
-    return 0
+    """`python -m kiris.experiments.pack select`: see `kiris.experiments.pack_cli`."""
+    from kiris.experiments import pack_cli  # the CLI builds on this module
+
+    return pack_cli.main(argv)
 
 
 if __name__ == "__main__":
