@@ -1,0 +1,25 @@
+{
+  "run_id": "C1_2026-12-17T21-24",
+  "experiment": "C1",
+  "date": "2026-12-17T21:24:51-05:00",
+  "kiris_git": "76a85d7803efe58c6fec21a6ce5c1770409de698",
+  "firmware_git": "aef6a6518a353a2fddc3d2ee45ec9788c3175e6e",
+  "placement_version": "61ef12e7f398804cd79f862f078463dcd4222fe61ce75926cd96569b29786796",
+  "calibration_version": "6e9defe845fd2a52cc63f34be32e15278d396e7b00b85a3d6d1e0b8c087a9f47",
+  "boards_present": [
+    "IO",
+    "JIG",
+    "BENCH"
+  ],
+  "power": "laptop battery",
+  "adc": {
+    "gain": "GAIN_ONE",
+    "sps": 128,
+    "n_avg": 200
+  },
+  "settle_ms": 5,
+  "notes": "gap test 1: first-slot 3 discard 1; quiet node as C1 19-49",
+  "firmware_ver": "VER kirchhoff_iris aef6a6518a353a2fddc3d2ee45ec9788c3175e6e i2c_hz=100000 gain=1 sps=128 settle_ms=5 failsafe_ms=3000 order=3,1 dac_mux=0,1,4,5,6",
+  "firmware_matches_repo": true,
+  "fake": false
+}
