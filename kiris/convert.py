@@ -8,8 +8,10 @@ volts relative to ref (Q3), so a reading becomes a network value by subtracting 
 ref channel. DR-29 (diff4 layout, `kiris.channels`): each chip reads its signals
 against ref on its own A3, so a differential code times the LSB already *is* the
 node minus ref, with no subtraction across chips; the single-ended refs give ref's
-absolute level on each chip. Q7: the jig ratio R_test / R_gold = (mid - bot) / (top - mid), in which
-ADC gain error and supply drift cancel.
+absolute level on each chip. A diff4 C0 calibration maps each differential channel
+onto ADS #3 A0-A3 and each single-ended ref onto ADS #3 A3 (DR-29 C0 redesign).
+Q7: the jig ratio R_test / R_gold = (mid - bot) / (top - mid), in which ADC gain
+error and supply drift cancel.
 """
 
 from dataclasses import dataclass
@@ -33,17 +35,28 @@ REF_INDEX = CHANNEL_NAMES.index("ref")  # Q10: ADS #3 A3
 
 @dataclass(frozen=True)
 class Calibration:
-    """Per-channel line fit volts = gain * (code * LSB) + offset (Q11 C0)."""
+    """Per-channel line fit volts = gain * (code * LSB) + offset (Q11 C0), in node order.
+
+    `adc` is the layout the channels belong to (DR-29); a calibration is applied only
+    to codes of its own layout.
+    """
 
     gain: tuple[float, ...]
     offset_volts: tuple[float, ...]
+    adc: channels.LayoutName = "se3"
 
     def __post_init__(self) -> None:
-        if len(self.gain) != N_CHANNELS or len(self.offset_volts) != N_CHANNELS:
-            raise ValueError(f"calibration needs {N_CHANNELS} gains and offsets")
+        width = channels.layout(self.adc).width
+        if len(self.gain) != width or len(self.offset_volts) != width:
+            raise ValueError(f"a {self.adc} calibration needs {width} gains and offsets")
 
 
-IDENTITY = Calibration(gain=(1.0,) * N_CHANNELS, offset_volts=(0.0,) * N_CHANNELS)
+def identity(layout: channels.Layout) -> Calibration:
+    """No correction: gain 1 and offset 0 on every channel of `layout`."""
+    return Calibration((1.0,) * layout.width, (0.0,) * layout.width, layout.name)
+
+
+IDENTITY = identity(channels.SE3)
 
 
 def codes_to_volts(codes: npt.ArrayLike) -> FloatArray:
@@ -52,10 +65,15 @@ def codes_to_volts(codes: npt.ArrayLike) -> FloatArray:
 
 
 def calibrated_volts(codes: npt.ArrayLike, calibration: Calibration = IDENTITY) -> FloatArray:
-    """Codes (..., 12) in Q10 order to calibrated absolute volts (..., 12)."""
+    """Codes (..., width) in the calibration's node order to calibrated volts (..., width).
+
+    se3: absolute volts. diff4: node minus ref for the differential channels, absolute
+    for the single-ended refs.
+    """
     volts = codes_to_volts(codes)
-    if volts.shape[-1] != N_CHANNELS:
-        raise ValueError(f"expected {N_CHANNELS} channels, got shape {volts.shape}")
+    width = len(calibration.gain)
+    if volts.shape[-1] != width:
+        raise ValueError(f"expected {width} channels ({calibration.adc}), got shape {volts.shape}")
     result: FloatArray = volts * np.asarray(calibration.gain) + np.asarray(calibration.offset_volts)
     return result
 
@@ -69,28 +87,29 @@ def relative_to_ref(volts: npt.ArrayLike) -> FloatArray:
 
 
 def network_units(
-    codes: npt.ArrayLike, layout: channels.Layout, calibration: Calibration = IDENTITY
+    codes: npt.ArrayLike, layout: channels.Layout, calibration: Calibration | None = None
 ) -> FloatArray:
     """Codes (..., width) in node order to network units (..., 11): x1-x4, h1-h4, y1-y3.
 
-    se3: calibrated volts minus the ref channel (Q3). diff4: the differential codes
-    times the LSB (DR-29); its C0 calibration is not defined yet, so only the identity.
+    se3: calibrated volts minus the ref channel (Q3). diff4: the calibrated
+    differential channels, already node minus ref (DR-29). None: no calibration.
     """
+    cal = calibration or identity(layout)
+    if cal.adc != layout.name:
+        raise ValueError(f"a {cal.adc} calibration can't convert {layout.name} codes (DR-29)")
     if layout.name == "se3":
-        return relative_to_ref(calibrated_volts(codes, calibration))
-    if calibration != IDENTITY:
-        raise ValueError("diff4 runs have no C0 calibration yet (DR-29)")
-    volts = codes_to_volts(codes)
-    if volts.shape[-1] != layout.width:
-        raise ValueError(f"expected {layout.width} channels, got shape {volts.shape}")
-    return volts[..., : N_CHANNELS - 1]
+        return relative_to_ref(calibrated_volts(codes, cal))
+    return calibrated_volts(codes, cal)[..., : N_CHANNELS - 1]
 
 
-def ref_volts(codes: npt.ArrayLike, layout: channels.Layout) -> FloatArray:
+def ref_volts(
+    codes: npt.ArrayLike, layout: channels.Layout, calibration: Calibration | None = None
+) -> FloatArray:
     """Ref's absolute level (..., n_refs): one column for se3, one per chip for diff4."""
-    volts = codes_to_volts(codes)
-    if volts.shape[-1] != layout.width:
-        raise ValueError(f"expected {layout.width} channels, got shape {volts.shape}")
+    cal = calibration or identity(layout)
+    if cal.adc != layout.name:
+        raise ValueError(f"a {cal.adc} calibration can't convert {layout.name} codes (DR-29)")
+    volts = calibrated_volts(codes, cal)
     refs = [layout.index(n) for n in layout.names if n.startswith("ref")]
     result: FloatArray = volts[..., refs]
     return result

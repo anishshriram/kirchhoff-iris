@@ -14,6 +14,10 @@ DR-17 second amendment (owner, 2026-12-17): the owner's `c0 fit --accept-chip-sh
 REASON` lets through a run whose sole failure is the gain stability against the
 previous run and the pin, for a known step such as DR-27 removing the A0 dip. The
 reason is recorded in the calibration file.
+DR-29 (four chips, differential): the exemption carries over with ADS #2-#4 held to
+CHIP_GAIN_LIMIT_PCT, and rule 3 compares every differential channel's gain instead of
+the chip means (`stability`; kiris.experiments.c0_layout). Whether ADS #1 still needs
+the exemption is for the first differential C0 to show.
 """
 
 import dataclasses
@@ -24,7 +28,6 @@ import numpy as np
 from kiris.convert import FloatArray
 
 CHIP_GAIN_LIMIT_PCT = 0.15
-OTHER_CHIPS = (1, 2)  # ADS #2 and #3 are still held to CHIP_GAIN_LIMIT_PCT; #1 is exempt
 STABILITY_LIMIT_PCT = 0.02  # each chip's gain against the previous run and the pinned file
 
 
@@ -33,14 +36,19 @@ class ChipRule:
     """Which chip check the run met: "roadmap", "DR-17", or None (failed), and why."""
 
     rule: str | None
-    others_spread_pct: float  # ADS #2 against #3
+    others_spread_pct: float  # every chip but ADS #1 (exempt), against each other
     reference_run: str | None
-    change_pct: list[float] | None  # each chip's gain against the reference run
+    change_pct: list[float] | None  # each chip's (or channel's) gain against the reference run
     reason: str
     pinned_run: str | None = None
-    pinned_change_pct: list[float] | None = None  # each chip's gain against the pinned file
+    pinned_change_pct: list[float] | None = None  # the same, against the pinned file
     pin_shift_accepted: bool = False  # owner's --accept-pin-shift let a pin failure through
     chip_shift_accepted: str | None = None  # owner's --accept-chip-shift reason, if used
+
+
+def _others(n_chips: int) -> str:
+    names = [f"#{i}" for i in range(2, n_chips + 1)]
+    return "ADS " + ", ".join(names[:-1]) + " and " + names[-1]
 
 
 def _change_pct(chip: FloatArray, reference: list[float]) -> list[float]:
@@ -53,6 +61,7 @@ def chip_rule(
     pinned: tuple[str, list[float]] | None = None,
     accept_pin_shift: bool = False,
     accept_chip_shift: str | None = None,
+    stability: FloatArray | None = None,
 ) -> ChipRule:
     """The roadmap chip check, else DR-17 against the previous complete C0 run.
 
@@ -61,14 +70,17 @@ def chip_rule(
     passes a run whose only failure is the pin, and records that it did.
     `accept_chip_shift` (owner only) is a reason that passes a run whose only failure
     is gain stability, against the previous run or the pin, and is recorded.
+    `stability` are the values rule 3 compares (default: the chip means); `reference`
+    and `pinned` carry the same values from their runs.
     """
-    others = chip[list(OTHER_CHIPS)]
+    others = chip[1:]  # ADS #1 is exempt (DR-17); the rest must agree
     others_spread = float((np.max(others) - np.min(others)) / np.mean(others) * 100)
     spread = float((np.max(chip) - np.min(chip)) / np.mean(chip) * 100)
+    steady = chip if stability is None else stability
     ref_run = reference[0] if reference else None
-    change = _change_pct(chip, reference[1]) if reference else None
+    change = _change_pct(steady, reference[1]) if reference else None
     pin_run = pinned[0] if pinned else None
-    pin_change = _change_pct(chip, pinned[1]) if pinned else None
+    pin_change = _change_pct(steady, pinned[1]) if pinned else None
 
     def rule(name: str | None, reason: str) -> ChipRule:
         return ChipRule(name, others_spread, ref_run, change, reason, pin_run, pin_change)
@@ -78,7 +90,8 @@ def chip_rule(
     if others_spread > CHIP_GAIN_LIMIT_PCT:
         return rule(
             None,
-            f"ADS #2 and #3 differ by {others_spread:.3f}% (DR-17 limit {CHIP_GAIN_LIMIT_PCT}%)",
+            f"{_others(len(chip))} differ by {others_spread:.3f}% "
+            f"(DR-17 limit {CHIP_GAIN_LIMIT_PCT}%)",
         )
     if change is None:
         return rule(None, "DR-17 needs a previous complete C0 run; take a second run")
