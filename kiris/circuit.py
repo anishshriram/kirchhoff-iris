@@ -16,13 +16,19 @@ resistors on its (-) node; v_r is the voltage of the line resistor r connects to
   Rf on h (L1 alone, BENCH) this is Q6's h = Vos.
 - bias lines: v(GND) = -V_ref, v(5V) = V_5V - V_ref
 
-The op-amps are ideal apart from Vos (infinite gain, no bias current), the
-diodes are ideal switches, and the lines have zero source resistance. With
+Two optional terms (DR-28), both off by default: a finite open-loop gain A for every
+half, which divides each stage by (1 + NG / A) and, in a conducting hidden neuron,
+adds -Vd2 * NG / A for D2's drop; and a diode reverse current I_L, which a conducting
+neuron's D1 injects into its (-) node (-Rf * I_L on h) and an off neuron's D2 draws
+from h (-I_L * R_off, R_off = all the resistors on h in parallel). Otherwise the
+op-amps are ideal apart from Vos (no bias current), the diodes are ideal switches,
+and the lines have zero source resistance. With
 ideal parts (exact resistors, Vos = 0, V_ref = 2.5 V, V_5V = 5.0 V) the
 model equals the abstract network exactly (S2, Q14). Later model levels (Q14
 M2-M5) use the same equations with nominal or measured values.
 """
 
+import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
@@ -33,6 +39,7 @@ from kiris.network import HIDDEN_NAMES, INPUT_NAMES, N_INPUTS, OUTPUT_NAMES, Flo
 
 V_REF_NOMINAL = 2.5  # Q3: ref is 5V / 2 from the divider on L1
 V_5V_NOMINAL = 5.0
+D2_DROP = 0.6  # DR-6: the hidden op-amp pin sits about 0.6 V above h (matters only if A is finite)
 
 
 @dataclass(frozen=True)
@@ -48,6 +55,9 @@ class CircuitParams:
     vos: Mapping[str, float]
     v_ref: float = V_REF_NOMINAL
     v_5v: float = V_5V_NOMINAL
+    aol: float = math.inf  # DR-28: open-loop gain of every half (V/V)
+    diode_leak: float = 0.0  # DR-28: 1N4148 reverse current (A)
+    d2_drop: float = D2_DROP  # DR-28: D2's forward drop when conducting (V)
 
 
 def ideal_params(positions: Iterable[pos.Position]) -> CircuitParams:
@@ -58,10 +68,20 @@ def ideal_params(positions: Iterable[pos.Position]) -> CircuitParams:
     )
 
 
-def linear_stage(rf: float, inputs: Iterable[tuple[float, FloatArray]], vos: float) -> FloatArray:
+def linear_stage(
+    rf: float,
+    inputs: Iterable[tuple[float, FloatArray]],
+    vos: float,
+    aol: float = math.inf,
+    inject: float = 0.0,
+    drop: float = 0.0,
+) -> FloatArray:
     """Q6: V_lin = -Rf * sum(v_r / R_r) + Vos * NG, with NG = 1 + Rf * sum(1 / R_r).
 
     `inputs` holds (R_r, v_r) for each resistor on the (-) node except the feedback one.
+    DR-28: `inject` is a current into the (-) node (-Rf * inject), `drop` a diode between
+    the op-amp pin and the stage's output; with a finite open-loop gain `aol`, KCL and
+    pin = aol * (Vos - V(-)) give (V_lin - drop * NG / aol) / (1 + NG / aol).
     """
     current: FloatArray = np.zeros(1)
     conductance = 0.0
@@ -69,7 +89,9 @@ def linear_stage(rf: float, inputs: Iterable[tuple[float, FloatArray]], vos: flo
         current = current + volts / ohms
         conductance += 1.0 / ohms
     noise_gain = 1.0 + rf * conductance
-    result: FloatArray = np.asarray(-rf * current + vos * noise_gain, dtype=np.float64)
+    ideal = -rf * (current + inject) + vos * noise_gain
+    loop = noise_gain / aol  # 0 for an ideal op-amp
+    result: FloatArray = np.asarray((ideal - drop * loop) / (1.0 + loop), dtype=np.float64)
     return result
 
 
@@ -108,7 +130,9 @@ def hidden_off_level(
     normal-row L2 weight) ends at the (-) input of the op-amp it belongs to.
     """
     loads = [(params.ohms[p.id], params.vos[p.opamp]) for p in positions if p.source == name]
-    return off_level(loads)
+    # DR-28: the reverse-biased D2 draws I_L out of h through everything on it.
+    r_off = 1.0 / sum(1.0 / ohms for ohms, _ in loads) if loads else 0.0
+    return off_level(loads) - params.diode_leak * r_off
 
 
 def _check(positions: tuple[pos.Position, ...], params: CircuitParams) -> None:
@@ -146,7 +170,15 @@ def _stage(
     if rf is None:
         # Without feedback the stage is an open-loop comparator, not anything Q6 models.
         raise ValueError(f"op-amp {opamp} has no feedback resistor")
-    v_lin = linear_stage(rf, inputs, params.vos[opamp])
+    hidden = opamp.split(".")[1] in HIDDEN_NAMES  # D1 leaks into (-), D2 sits before h
+    v_lin = linear_stage(
+        rf,
+        inputs,
+        params.vos[opamp],
+        params.aol,
+        params.diode_leak if hidden else 0.0,
+        params.d2_drop if hidden else 0.0,
+    )
     # A neuron whose weights and bias are all pruned still has an output: Vos * NG.
     return np.broadcast_to(v_lin, shape).copy()
 
