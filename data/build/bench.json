@@ -42,7 +42,8 @@
     "Parts_2026-12-12T13-16": "BENCH.h1.rf measured warm (handled with fingers); its notes wrongly say by the leads with a 3 min wait",
     "Parts_2026-12-12T13-20": "BENCH.h1.rf measured warm (handled with fingers); its notes wrongly say by the leads with a 3 min wait",
     "C1_2026-12-17T19-39": "invalid C1: the out-h jumper was missing (owner, 2026-12-17)",
-    "C1_2026-12-17T19-43": "invalid C1: the x2/x3 DAC wires were still on, although its notes say off (owner, 2026-12-17)"
+    "C1_2026-12-17T19-43": "invalid C1: the x2/x3 DAC wires were still on, although its notes say off (owner, 2026-12-17)",
+    "C1_2026-12-17T19-56": "invalid as quiet-node test 1 (order 3,1): not in the 19-49 state; out - ref -210 mV, round sd 294 codes, as 19-39 with the jumper missing; x2/x3 readbacks as 19-43 with the DAC wires on (Builder inference from the data, 2026-12-17)"
   },
   "sweeps": {
     "about": "BENCH sweep runs in data/raw by role (owner, 2026-12-12)",
@@ -61,6 +62,11 @@
       "BENCH_2026-12-12T14-35",
       "BENCH_2026-12-12T14-38",
       "BENCH_2026-12-12T14-46"
+    ],
+    "5.2 re-run for Gate 5 (2026-12-17; discard firmware, C0 18-06, Vos C1 19-49)": [
+      "BENCH_2026-12-17T20-04",
+      "BENCH_2026-12-17T20-09",
+      "BENCH_2026-12-17T20-13"
     ],
     "x2 unseated (reference)": [
       "BENCH_2026-12-12T14-15",
