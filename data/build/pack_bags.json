@@ -1,0 +1,105 @@
+{
+  "about": "10k pack parts by tape bag (roadmap 4.3); a re-measure updates a value, never a bag (owner, 2026-12-17)",
+  "bags": [
+    [
+      "DIV",
+      29
+    ],
+    [
+      "DIV",
+      34
+    ],
+    [
+      "INV-x1 a",
+      18
+    ],
+    [
+      "INV-x1 b",
+      25
+    ],
+    [
+      "INV-x2 a",
+      10
+    ],
+    [
+      "INV-x2 b",
+      30
+    ],
+    [
+      "INV-x3 a",
+      4
+    ],
+    [
+      "INV-x3 b",
+      40
+    ],
+    [
+      "INV-x4 a",
+      17
+    ],
+    [
+      "INV-x4 b",
+      31
+    ],
+    [
+      "INV-h1 a",
+      11
+    ],
+    [
+      "INV-h1 b",
+      15
+    ],
+    [
+      "INV-h2 a",
+      32
+    ],
+    [
+      "INV-h2 b",
+      37
+    ],
+    [
+      "INV-h3 a",
+      6
+    ],
+    [
+      "INV-h3 b",
+      12
+    ],
+    [
+      "INV-h4 a",
+      16
+    ],
+    [
+      "INV-h4 b",
+      35
+    ],
+    [
+      "RF-h1",
+      7
+    ],
+    [
+      "RF-h2",
+      14
+    ],
+    [
+      "RF-h3",
+      20
+    ],
+    [
+      "RF-h4",
+      21
+    ],
+    [
+      "RF-y1",
+      24
+    ],
+    [
+      "RF-y2",
+      38
+    ],
+    [
+      "RF-y3",
+      39
+    ]
+  ]
+}

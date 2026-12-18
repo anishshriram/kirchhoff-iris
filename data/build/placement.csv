@@ -1,8 +1,8 @@
 position_id,board,opamp,role,line,target_ohms,parts,source,nominal_ohms,nominal_error_pct,measured_ohms,measured_run,rows
 L1.x1bar.ra,L1,L1.x1bar,input,x1,10000.0,10k,pack (10k sort),10000.0,+0.000,9935.764712,Pack_2026-12-17T16-17#take8,
-L1.x1bar.rb,L1,L1.x1bar,feedback,x1bar,10000.0,10k,pack (10k sort),10000.0,+0.000,9935.961652,Pack_2026-12-17T16-49#take5,
+L1.x1bar.rb,L1,L1.x1bar,feedback,x1bar,10000.0,10k,pack (10k sort),10000.0,+0.000,9935.229174,Pack_2026-12-17T20-26#take1,
 L1.x2bar.ra,L1,L1.x2bar,input,x2,10000.0,10k,pack (10k sort),10000.0,+0.000,9956.059855,Pack_2026-12-17T15-45#take10,
-L1.x2bar.rb,L1,L1.x2bar,feedback,x2bar,10000.0,10k,pack (10k sort),10000.0,+0.000,9956.559066,Pack_2026-12-17T16-49#take10,
+L1.x2bar.rb,L1,L1.x2bar,feedback,x2bar,10000.0,10k,pack (10k sort),10000.0,+0.000,9955.546945,Pack_2026-12-17T20-26#take3,
 L1.x3bar.ra,L1,L1.x3bar,input,x3,10000.0,10k,pack (10k sort),10000.0,+0.000,9943.282567,Pack_2026-12-17T15-45#take4,
 L1.x3bar.rb,L1,L1.x3bar,feedback,x3bar,10000.0,10k,pack (10k sort),10000.0,+0.000,9944.190862,Pack_2026-12-17T17-22#take10,
 L1.x4bar.ra,L1,L1.x4bar,input,x4,10000.0,10k,pack (10k sort),10000.0,+0.000,10039.319813,Pack_2026-12-17T16-17#take7,
