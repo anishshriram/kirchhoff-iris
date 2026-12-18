@@ -78,6 +78,7 @@ class Netlist:
 
     title: str
     opamp: OpAmpModel = field(default_factory=OpAmpModel)
+    diode_model: str = DIODE_MODEL
     elements: list[str] = field(default_factory=list)
     directives: list[str] = field(default_factory=list)
     _names: set[str] = field(default_factory=set)
@@ -104,8 +105,8 @@ class Netlist:
         return self._add("C", name, f"{node(a)} {node(b)} {farads:.9g}")
 
     def diode(self, name: str, anode: str, cathode: str) -> str:
-        """A 1N4148 from anode to cathode."""
-        return self._add("D", name, f"{node(anode)} {node(cathode)} {DIODE_MODEL}")
+        """A diode (the 1N4148 unless the netlist names another model) from anode to cathode."""
+        return self._add("D", name, f"{node(anode)} {node(cathode)} {self.diode_model}")
 
     def voltage(self, name: str, plus: str, value: str) -> str:
         """An independent source from GND to `plus`: a value, or e.g. "PWL(...)"."""
@@ -129,11 +130,20 @@ class Netlist:
         return "\n".join(body) + "\n"
 
 
-def supply(net: Netlist, v5: float, ref_vos: float = 0.0) -> None:
-    """5V, the ref divider with its capacitor, and the ref follower (Q6)."""
+def supply(
+    net: Netlist,
+    v5: float,
+    ref_vos: float = 0.0,
+    div_top: float = DIVIDER_OHMS,
+    div_bot: float = DIVIDER_OHMS,
+) -> None:
+    """5V, the ref divider with its capacitor, and the ref follower (Q6).
+
+    The divider halves default to nominal; S5 passes the measured DIV pair.
+    """
     net.voltage("5v", SUPPLY_NODE, f"{v5:.9g}")
-    net.resistor("div_top", SUPPLY_NODE, DIVIDER_NODE, DIVIDER_OHMS)
-    net.resistor("div_bot", DIVIDER_NODE, GROUND, DIVIDER_OHMS)
+    net.resistor("div_top", SUPPLY_NODE, DIVIDER_NODE, div_top)
+    net.resistor("div_bot", DIVIDER_NODE, GROUND, div_bot)
     net.capacitor("div", DIVIDER_NODE, GROUND, DIVIDER_FARADS)
     net.op_amp("ref", DIVIDER_NODE, REF_NODE, REF_NODE, ref_vos)
 
@@ -156,6 +166,20 @@ def hidden_neuron(
     net.diode(f"{stage}_d1", minus, out)  # Q6: D1 anode on (-), cathode on the output
     net.diode(f"{stage}_d2", out, h)  # Q6: D2 anode on the output, cathode on h
     net.resistor(f"{stage}.rf", h, minus, rf)
+    for pid, source, ohms in inputs:
+        net.resistor(pid, source, minus, ohms)
+
+
+def output_neuron(
+    net: Netlist, stage: str, y: str, rf: float, inputs: list[tuple[str, str, float]], vos: float
+) -> None:
+    """Q6 output neuron `stage`: an inverting summer with output node y, no diodes.
+
+    `inputs` holds (position ID, source node, ohms) for each weight and bias resistor.
+    """
+    minus = minus_node(stage)
+    net.op_amp(stage, REF_NODE, minus, y, vos)
+    net.resistor(f"{stage}.rf", y, minus, rf)
     for pid, source, ohms in inputs:
         net.resistor(pid, source, minus, ohms)
 
