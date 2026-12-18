@@ -57,7 +57,7 @@ def test_serial_pins_unused(sources: dict[str, str]) -> None:
     # Hard rule 6: D0/D1 are the USB serial port.
     code = _all(sources)
     assert not re.search(r"(pinMode|digitalWrite|digitalRead)\(\s*[01]\s*[,)]", code)
-    assert re.search(r"ADS_RDY_PIN\[N_ADS\]\s*=\s*\{2, 3, 4\}", code)  # Q10
+    assert re.search(r"ADS_RDY_PIN\[N_ADS\]\s*=\s*\{2, 3, 4, 6\}", code)  # Q10, DR-29
     assert "INPUT_PULLUP" in sources["io.cpp"]
 
 
@@ -110,3 +110,15 @@ def test_round_line_is_sent_before_the_next_round(sources: dict[str, str]) -> No
     ino = sources["kirchhoff_iris.ino"]
     body = ino[ino.index("void printCodes(") : ino.index("void commandMeasure(")]
     assert re.search(r"Serial\.println\(\);\s*Serial\.flush\(\);\s*\}\s*$", body)
+
+
+def test_four_chips_read_against_ref(sources: dict[str, str]) -> None:
+    # DR-29: ADS #4 at 0x4B; slots 0-2 differential against A3, slot 3 A3 alone.
+    config, io, ino = sources["config.h"], sources["io.cpp"], sources["kirchhoff_iris.ino"]
+    assert re.search(r"ADS_ADDR\[N_ADS\] = \{0x48, 0x49, 0x4A, 0x4B\}", config)
+    assert "const uint8_t N_ADS = 4;" in config
+    # ADS1115 MUX field: AIN0-AIN3, AIN1-AIN3, AIN2-AIN3, then AIN3 alone (datasheet 8.6.3).
+    assert "ADS_MUX_SLOT[N_ADS_CHANNELS] = {0x1000, 0x2000, 0x3000, 0x7000}" in io
+    assert "ADS_MUX_JIG[N_JIG_CHANNELS] = {0x4000, 0x5000, 0x6000}" in io  # Q7: single-ended
+    assert "printCodes('D', codes, N_MEAS_CODES);" in ino
+    assert 'F(" adc=diff4")' in ino

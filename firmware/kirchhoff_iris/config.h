@@ -1,7 +1,7 @@
 // Kirchhoff-iris instrument firmware: pins, addresses and fixed settings.
 //
 // Every number the hardware depends on lives here (decisions Q8-Q10, Q13,
-// DR-11, DR-16). The firmware does no math on measurements: it returns raw
+// DR-11, DR-16, DR-29). The firmware does no math on measurements: it returns raw
 // ADC codes and the PC converts them (Q13, AGENTS.md hard rule 4).
 #pragma once
 
@@ -18,12 +18,16 @@ const uint8_t MUX_ADDR = 0x70;  // Q9: TCA9548A, A0-A2 open
 const uint8_t DAC_ADDR = 0x60;  // Q9, DR-11: every MCP4725 sits alone on a mux channel
 const uint8_t OLED_ADDR = 0x3C;
 
-// Q10: ADS #1 x1-x4, ADS #2 h1-h4, ADS #3 y1-y3 + ref.
-const uint8_t N_ADS = 3;
-const uint8_t N_ADS_CHANNELS = 4;
-const uint8_t ADS_ADDR[N_ADS] = {0x48, 0x49, 0x4A};
-const uint8_t ADS_RDY_PIN[N_ADS] = {2, 3, 4};  // Q10: ALERT/RDY, open drain
-const uint8_t JIG_ADS = 2;                     // Q7: the jig reads ADS #3 A0-A2
+// DR-29: ref on A3 of every chip. A MEAS round reads A0-A3, A1-A3 and A2-A3 on all
+// four chips at once (slots 0-2), then A3 single-ended (slot 3). Channel map:
+// ADS #1 x1 x2 x3, #2 h1 h2 h3, #3 y1 y2 y3, #4 x4 h4 spare (DIV for now).
+const uint8_t N_ADS = 4;
+const uint8_t N_ADS_CHANNELS = 4;  // conversion slots per round
+const uint8_t N_SIGNAL_SLOTS = 3;  // slots 0-2: differential against A3
+const uint8_t N_MEAS_CODES = N_ADS * N_ADS_CHANNELS;
+const uint8_t ADS_ADDR[N_ADS] = {0x48, 0x49, 0x4A, 0x4B};  // DR-29: ADS #4 ADDR to SCL
+const uint8_t ADS_RDY_PIN[N_ADS] = {2, 3, 4, 6};          // Q10, DR-29: ALERT/RDY, open drain
+const uint8_t JIG_ADS = 2;  // Q7: the jig reads ADS #3 A0-A2, single-ended
 const uint8_t N_JIG_CHANNELS = 3;
 
 // DR-11: the only mux-channel table. Entries 0-3 drive x1-x4; entry 4 is the

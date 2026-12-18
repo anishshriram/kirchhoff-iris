@@ -18,13 +18,14 @@ bool setDac(uint8_t dac, uint16_t code);
 // Sets all five DACs to DAC_MID (the fail-safe, AGENTS.md hard rule 6).
 bool setAllDacsMid();
 
-// One round of Q10's simultaneous conversions: channel k on all three ADS at
-// once, for every k, starting at `firstSlot` and wrapping (0, 1, 2, 3 by default).
-// `discard` conversions of the first slot run first and are thrown away. Either
-// way codes[chip * 4 + k] gets channel k's raw code, so the output order never
-// changes. `slowRdy` counts conversions whose RDY pin never fell within
-// RDY_TIMEOUT_MS or whose OS bit had to be polled, discarded ones included.
-bool measureRound(int16_t codes[N_ADS * N_ADS_CHANNELS], uint16_t &slowRdy, uint8_t firstSlot,
+// One MEAS round (Q10, DR-29): slot k on all four ADS at once, for every k,
+// starting at `firstSlot` and wrapping (0, 1, 2, 3 by default). Slots 0-2 read
+// A0-A3, A1-A3, A2-A3; slot 3 reads A3 single-ended. `discard` conversions of the
+// first slot run first and are thrown away. Either way the output order never
+// changes: codes[chip * 3 + k] for slots 0-2, then codes[12 + chip] for slot 3.
+// `slowRdy` counts conversions whose RDY pin never fell within RDY_TIMEOUT_MS or
+// whose OS bit had to be polled, discarded ones included.
+bool measureRound(int16_t codes[N_MEAS_CODES], uint16_t &slowRdy, uint8_t firstSlot,
                   uint8_t discard);
 
 // The jig (Q7): ADS #3 A0-A2 one after another, starting at `firstSlot` modulo 3,

@@ -1,16 +1,18 @@
-// Kirchhoff-iris instrument firmware (decisions Q13, DR-11, DR-16).
+// Kirchhoff-iris instrument firmware (decisions Q13, DR-11, DR-16, DR-29).
 //
 // Plain-text lines at 115200 baud. Commands, and the lines they reply with:
 //   SET c1 c2 c3 c4  -> OK SET                 write x1-x4 DAC codes (0-4095)
-//   MEAS n           -> n x "D <12 codes>", then "END MEAS n slow"
-//                       codes in Q10 order: x1-x4, h1-h4, y1-y3, ref
+//   MEAS n           -> n x "D <16 codes>", then "END MEAS n slow"
+//                       DR-29 wire order: ADS #1-#4 slots 0-2 (A0-A3, A1-A3, A2-A3),
+//                       then A3 single-ended on ADS #1-#4: x1 x2 x3 h1 h2 h3 y1 y2 y3
+//                       x4 h4 spare ref_1 ref_2 ref_3 ref_4
 //   JIG n            -> n x "J <3 codes>", then "END JIG n slow"   (ADS #3 A0-A2)
 //   CH k v           -> OK CH                  DAC on mux channel k (spare = CH 6)
 //   PING             -> OK PING                keep-alive (DR-16)
 //   ORDER f d        -> OK ORDER               rounds start at slot f (0-3), after d
 //                       thrown-away conversions (0-3); 0 1 at start-up (DR-27).
 //                       Output order unchanged; VER shows order=f,d
-//   VER              -> VER kirchhoff_iris <git> <settings>
+//   VER              -> VER kirchhoff_iris <git> <settings>; adc=diff4 names the layout
 // Errors reply "ERR <reason>". "slow" counts conversions whose RDY pin didn't
 // fall within the timeout or that had to be polled. On start-up: "READY kirchhoff_iris
 // <git>". With no command for FAILSAFE_MS: every DAC to 2048 and "FAILSAFE".
@@ -134,7 +136,7 @@ void printCodes(char tag, const int16_t *codes, uint8_t count) {
     Serial.print(codes[i]);
   }
   Serial.println();
-  // Q10: a MEAS line (~75 bytes) overflows the 64-byte TX buffer; finish sending it so
+  // Q10: a MEAS line (~100 bytes) overflows the 64-byte TX buffer; finish sending it so
   // no serial traffic from this chip overlaps the next round's conversions. The USB
   // chip still forwards the line afterwards; whether that disturbs the first slot is
   // what ORDER tests (2026-12-17).
@@ -150,7 +152,7 @@ void commandMeasure(bool jig) {
   }
   waitForSettle();
   uint16_t slow = 0;
-  int16_t codes[N_ADS * N_ADS_CHANNELS];
+  int16_t codes[N_MEAS_CODES];
   for (uint16_t r = 0; r < rounds; r++) {
     const bool ok = jig ? measureJig(codes, slow, firstSlot, discardCount)
                         : measureRound(codes, slow, firstSlot, discardCount);
@@ -161,7 +163,7 @@ void commandMeasure(bool jig) {
     if (jig) {
       printCodes('J', codes, N_JIG_CHANNELS);
     } else {
-      printCodes('D', codes, N_ADS * N_ADS_CHANNELS);
+      printCodes('D', codes, N_MEAS_CODES);
     }
   }
   Serial.print(jig ? F("END JIG ") : F("END MEAS "));
@@ -188,8 +190,11 @@ void commandVersion() {
   Serial.print(F(" dac_mux="));
   for (uint8_t d = 0; d < N_DACS; d++) {
     Serial.print(DAC_MUX_CHANNEL[d]);
-    Serial.print(d + 1 < N_DACS ? ',' : '\n');
+    if (d + 1 < N_DACS) {
+      Serial.print(',');
+    }
   }
+  Serial.println(F(" adc=diff4"));  // DR-29: the PC picks the channel layout from this
 }
 
 // Runs one complete line. Returns true if it was a valid command, which

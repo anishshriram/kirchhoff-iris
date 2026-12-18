@@ -1,4 +1,4 @@
-// I2C access to the mux, the DACs and the ADCs (decisions Q8-Q10, DR-11, DR-16).
+// I2C access to the mux, the DACs and the ADCs (decisions Q8-Q10, DR-11, DR-16, DR-29).
 #include "io.h"
 
 #include <Adafruit_MCP4725.h>
@@ -12,7 +12,9 @@ const uint8_t ADS_REG_CONFIG = 0x01;
 const uint8_t ADS_REG_LO_THRESH = 0x02;
 const uint8_t ADS_REG_HI_THRESH = 0x03;
 const uint16_t ADS_OS = 0x8000;  // write: start a conversion; read: 1 = idle
-const uint16_t ADS_MUX_SINGLE[N_ADS_CHANNELS] = {0x4000, 0x5000, 0x6000, 0x7000};
+// DR-29: MEAS slots 0-2 are AIN0-AIN3, AIN1-AIN3, AIN2-AIN3; slot 3 is AIN3 alone.
+const uint16_t ADS_MUX_SLOT[N_ADS_CHANNELS] = {0x1000, 0x2000, 0x3000, 0x7000};
+const uint16_t ADS_MUX_JIG[N_JIG_CHANNELS] = {0x4000, 0x5000, 0x6000};  // Q7: AIN0-AIN2 alone
 const uint16_t ADS_PGA_4V096 = 0x0200;   // Q10: GAIN_ONE
 const uint16_t ADS_MODE_SINGLE = 0x0100; // Q10: single shot
 const uint16_t ADS_DR_128SPS = 0x0080;   // Q10: 128 SPS
@@ -57,9 +59,9 @@ bool adsRead(uint8_t chip, uint8_t reg, uint16_t &value) {
 
 // Q10: one config write starts a conversion. The RDY thresholds were set once in
 // ioBegin, so nothing else crosses the bus while the chips convert.
-bool adsStart(uint8_t chip, uint8_t channel) {
-  const uint16_t config = ADS_OS | ADS_MUX_SINGLE[channel] | ADS_PGA_4V096 | ADS_MODE_SINGLE |
-                          ADS_DR_128SPS | ADS_COMP_QUE_1;
+bool adsStart(uint8_t chip, uint16_t mux) {
+  const uint16_t config =
+      ADS_OS | mux | ADS_PGA_4V096 | ADS_MODE_SINGLE | ADS_DR_128SPS | ADS_COMP_QUE_1;
   return adsWrite(chip, ADS_REG_CONFIG, config);
 }
 
@@ -72,7 +74,7 @@ bool adsStart(uint8_t chip, uint8_t channel) {
 // the OS bit is already set.
 bool waitAndRead(uint8_t first, uint8_t count, int16_t *codes, uint16_t &slowRdy) {
   const uint32_t start = millis();
-  bool lowSeen[N_ADS] = {false, false, false};
+  bool lowSeen[N_ADS] = {};
   bool allLow = false;
   while (!allLow && millis() - start <= RDY_TIMEOUT_MS) {
     allLow = true;
@@ -159,10 +161,11 @@ bool setAllDacsMid() {
   return ok;
 }
 
-// Channel k on chips [first, first + count) at once; round[c] gets chip c's code.
-bool convertSlot(uint8_t first, uint8_t count, uint8_t k, int16_t *round, uint16_t &slowRdy) {
+// One input selection `mux` on chips [first, first + count) at once; round[c - first]
+// gets chip c's code.
+bool convertSlot(uint8_t first, uint8_t count, uint16_t mux, int16_t *round, uint16_t &slowRdy) {
   for (uint8_t c = first; c < first + count; c++) {
-    if (!adsStart(c, k)) {
+    if (!adsStart(c, mux)) {
       return false;
     }
   }
@@ -173,21 +176,23 @@ bool convertSlot(uint8_t first, uint8_t count, uint8_t k, int16_t *round, uint16
 // about 3 mV off on every chip (C0 A0 slot dip; C1 14-50/14-57). Starting rounds at
 // another slot, or throwing conversions away first, shows whether the error
 // belongs to the A0 input or to the start of the round.
-bool measureRound(int16_t codes[N_ADS * N_ADS_CHANNELS], uint16_t &slowRdy, uint8_t firstSlot,
+bool measureRound(int16_t codes[N_MEAS_CODES], uint16_t &slowRdy, uint8_t firstSlot,
                   uint8_t discard) {
   int16_t round[N_ADS];
   for (uint8_t i = 0; i < discard; i++) {
-    if (!convertSlot(0, N_ADS, firstSlot, round, slowRdy)) {
+    if (!convertSlot(0, N_ADS, ADS_MUX_SLOT[firstSlot], round, slowRdy)) {
       return false;
     }
   }
   for (uint8_t n = 0; n < N_ADS_CHANNELS; n++) {
     const uint8_t k = (firstSlot + n) % N_ADS_CHANNELS;
-    if (!convertSlot(0, N_ADS, k, round, slowRdy)) {
+    if (!convertSlot(0, N_ADS, ADS_MUX_SLOT[k], round, slowRdy)) {
       return false;
     }
     for (uint8_t c = 0; c < N_ADS; c++) {
-      codes[c * N_ADS_CHANNELS + k] = round[c];
+      // DR-29 wire order: every chip's signals first, then every chip's ref.
+      const uint8_t at = k < N_SIGNAL_SLOTS ? c * N_SIGNAL_SLOTS + k : N_ADS * N_SIGNAL_SLOTS + c;
+      codes[at] = round[c];
     }
   }
   return true;
@@ -198,13 +203,13 @@ bool measureJig(int16_t codes[N_JIG_CHANNELS], uint16_t &slowRdy, uint8_t firstS
   const uint8_t start = firstSlot % N_JIG_CHANNELS;
   int16_t thrown = 0;
   for (uint8_t i = 0; i < discard; i++) {
-    if (!convertSlot(JIG_ADS, 1, start, &thrown, slowRdy)) {
+    if (!convertSlot(JIG_ADS, 1, ADS_MUX_JIG[start], &thrown, slowRdy)) {
       return false;
     }
   }
   for (uint8_t n = 0; n < N_JIG_CHANNELS; n++) {
     const uint8_t k = (start + n) % N_JIG_CHANNELS;
-    if (!convertSlot(JIG_ADS, 1, k, &codes[k], slowRdy)) {
+    if (!convertSlot(JIG_ADS, 1, ADS_MUX_JIG[k], &codes[k], slowRdy)) {
       return false;
     }
   }
