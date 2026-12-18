@@ -22,11 +22,11 @@ from pathlib import Path
 
 import numpy as np
 
-from kiris import config, paths, protocol, runs
+from kiris import channels, config, paths, protocol, runs
 from kiris.clock import local_now
 from kiris.convert import LSB_VOLTS, jig_ratio
 from kiris.instrument import InstrumentError, Measurement, open_instrument
-from kiris.rawdata import MEAS_HEADER
+from kiris.rawdata import JIG_HEADER, meas_header
 
 FAKE_RUNS_DIR = paths.REPO_ROOT / "build" / "fake-runs"  # git-ignored; never data/raw
 
@@ -56,19 +56,24 @@ def take_to_take_percent(summaries: Sequence[TakeSummary]) -> float | None:
     return float(ratios.std(ddof=1) / ratios.mean() * 100) if len(ratios) > 1 else None
 
 
-def csv_text(takes: Sequence[Measurement]) -> str:
-    """Raw codes, one row per round: jig.csv or meas.csv."""
+def csv_text(takes: Sequence[Measurement], layout: channels.Layout = channels.SE3) -> str:
+    """Raw codes, one row per round: jig.csv, or meas.csv in `layout`'s node order."""
     lines: list[str] = []
     for t, take in enumerate(takes, start=1):
+        rounds = [list(c) for c in take.rounds]
         if take.kind == "JIG":
             if not lines:
-                lines.append("take,round,code,top,mid,bot")
+                lines.append(JIG_HEADER)
             setting = [take.dac[protocol.SPARE_MUX_CHANNEL]]
         else:
             if not lines:
-                lines.append(MEAS_HEADER)
+                lines.append(meas_header(layout))
             setting = [take.dac[c] for c in protocol.DAC_MUX_CHANNELS]
-        for r, codes in enumerate(take.rounds, start=1):
+            if any(len(c) != layout.width for c in rounds):
+                raise ValueError(f"take {t}: MEAS rounds do not fit the {layout.name} layout")
+            # DR-29: D lines come in wire order; the file keeps node order (still raw codes).
+            rounds = channels.wire_to_node(rounds, layout).tolist() if rounds else []
+        for r, codes in enumerate(rounds, start=1):
             lines.append(",".join(str(v) for v in (t, r, *setting, *codes)))
     return "\n".join(lines) + "\n"
 
@@ -194,7 +199,7 @@ def main(argv: list[str] | None = None, pause: Callable[[int], None] = _operator
     )
     files = {"serial.log": "\n".join(line.format() for line in instrument.log) + "\n"}
     if done:
-        files[f"{args.kind}.csv"] = csv_text(done)
+        files[f"{args.kind}.csv"] = csv_text(done, version.layout)
     folder = runs.write_run(out, meta, files)
     print(f"capture: wrote {folder}")
     if stopped:

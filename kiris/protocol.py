@@ -4,9 +4,12 @@ Pure functions only; the serial port itself lives in `kiris.instrument`. The
 firmware (Q13, DR-11, DR-16) speaks plain-text lines at 115200 baud:
 
 - `SET c1 c2 c3 c4` -> `OK SET`; `CH k v` -> `OK CH`; `PING` -> `OK PING`
-- `MEAS n` -> n x `D <12 codes>` (Q10 order x1-x4, h1-h4, y1-y3, ref), `END MEAS n slow`
+- `MEAS n` -> n x `D <codes>`, then `END MEAS n slow`: 12 codes from the 3-chip
+  single-ended firmware (Q10), 16 from the 4-chip differential one (DR-29); the
+  order of each is in `kiris.channels`, and VER's `adc` key names the layout
+- `ORDER f d` -> `OK ORDER` (slot-order diagnostic, DR-27)
 - `JIG n` -> n x `J <3 codes>` (ADS #3 A0-A2: top, mid, bottom), `END JIG n slow`
-- `VER` -> `VER kirchhoff_iris <git> key=value ...`
+- `VER` -> `VER kirchhoff_iris <git> key=value ...` (no `adc` key means se3)
 - `READY kirchhoff_iris <git>` at start-up, `ERR <reason>` on any error, and
   `FAILSAFE` (or `FAILSAFE ERR ...`) whenever the 3 s fail-safe fires, between any
   two lines.
@@ -18,9 +21,12 @@ import re
 from dataclasses import dataclass
 from typing import Literal, TypeAlias
 
+from kiris import channels
+
 FIRMWARE_NAME = "kirchhoff_iris"
 BAUD = 115200
-N_MEAS_CODES = 12  # Q10: 3 ADS1115 x 4 channels
+N_MEAS_CODES = channels.SE3.width  # Q10: 3 ADS1115 x 4 channels (old firmware)
+MEAS_WIDTHS = frozenset(channels.WIDTHS)  # 12 (se3) or 16 (DR-29 diff4)
 N_JIG_CODES = 3  # Q7: top, middle, bottom on ADS #3 A0-A2
 DAC_MID = 2048  # Q8: power-up and fail-safe code
 DAC_MAX = 4095
@@ -28,7 +34,7 @@ INPUT_MUX_CHANNELS = (0, 1, 4, 5)  # DR-11: x1-x4
 SPARE_MUX_CHANNEL = 6  # DR-11: JIG excitation and C0 source
 DAC_MUX_CHANNELS = (*INPUT_MUX_CHANNELS, SPARE_MUX_CHANNEL)
 MAX_ROUNDS = 10_000  # firmware limit for MEAS n and JIG n
-N_SLOTS = 4  # Q10: four conversion slots per MEAS round
+N_SLOTS = 4  # Q10, DR-29: four conversion slots per MEAS round
 MAX_DISCARD = 3  # ORDER: conversions thrown away at each round start (firmware limit)
 DEFAULT_FIRST_SLOT = 0
 DEFAULT_DISCARD = 1  # DR-27: the firmware throws the first conversion of each round away
@@ -54,6 +60,11 @@ class Version:
     settings: dict[str, str]
     line: str
 
+    @property
+    def layout(self) -> channels.Layout:
+        """The ADC layout this firmware's MEAS rounds use (DR-29); no `adc` key: se3."""
+        return channels.layout(self.settings.get("adc"))
+
 
 @dataclass(frozen=True)
 class Ok:
@@ -64,7 +75,7 @@ class Ok:
 
 @dataclass(frozen=True)
 class Round:
-    """One measurement round: tag "D" (12 codes) or "J" (3 codes)."""
+    """One measurement round: tag "D" (12 or 16 codes, wire order) or "J" (3 codes)."""
 
     tag: Literal["D", "J"]
     codes: tuple[int, ...]
@@ -117,9 +128,9 @@ def _ints(tokens: list[str]) -> tuple[int, ...] | None:
     return values
 
 
-def _round(tag: Literal["D", "J"], tokens: list[str], count: int) -> Reply | None:
+def _round(tag: Literal["D", "J"], tokens: list[str], counts: frozenset[int]) -> Reply | None:
     codes = _ints(tokens)
-    if codes is None or len(codes) != count:
+    if codes is None or len(codes) not in counts:
         return None
     return Round(tag, codes)
 
@@ -149,9 +160,9 @@ def parse_line(line: str) -> Reply:
     head, rest = (tokens[0], tokens[1:]) if tokens else ("", [])
     parsed: Reply | None = None
     if head == "D":
-        parsed = _round("D", rest, N_MEAS_CODES)
+        parsed = _round("D", rest, MEAS_WIDTHS)
     elif head == "J":
-        parsed = _round("J", rest, N_JIG_CODES)
+        parsed = _round("J", rest, frozenset({N_JIG_CODES}))
     elif head == "END":
         parsed = _end(rest)
     elif head == "OK" and len(rest) == 1:

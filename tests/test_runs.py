@@ -96,7 +96,13 @@ def test_hashes(tmp_path: Path) -> None:
 
 
 def test_adc_settings_from_ver() -> None:
-    assert runs.adc_settings(VERSION, 4) == {"gain": "GAIN_ONE", "sps": 128, "n_avg": 4}
+    # No adc key in VER: the 3-chip single-ended firmware (DR-29).
+    assert runs.adc_settings(VERSION, 4) == {
+        "gain": "GAIN_ONE",
+        "sps": 128,
+        "n_avg": 4,
+        "mode": "se3",
+    }
 
 
 def test_build_metadata_is_valid() -> None:

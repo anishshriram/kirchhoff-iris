@@ -76,5 +76,7 @@ def test_firmware_throws_the_first_conversion_away_by_default() -> None:
     assert 'strcmp(name, "ORDER")' in ino and 'F(" order=")' in ino
     body = io[io.index("bool measureRound(") : io.index("bool measureJig(")]
     assert "const uint8_t k = (firstSlot + n) % N_ADS_CHANNELS;" in body
-    assert "codes[c * N_ADS_CHANNELS + k] = round[c];" in body  # output order unchanged
+    # Output order unchanged by ORDER: DR-29 wire order, signals then refs, chip by chip.
+    assert "k < N_SIGNAL_SLOTS ? c * N_SIGNAL_SLOTS + k : N_ADS * N_SIGNAL_SLOTS + c" in body
+    assert "codes[at] = round[c];" in body
     assert re.search(r"for \(uint8_t i = 0; i < discard; i\+\+\)", body)

@@ -7,8 +7,8 @@ DAC to 2048 and prints `FAILSAFE` between any two lines. Because it imitates the
 firmware rather than the `Instrument` class, the real link code runs unchanged
 against it.
 
-Node voltages come from the circuit model (`kiris.circuit.simulate`, Q6, DR-12) for
-the boards present, and from the jig divider (Q7) when JIG is present. Default noise,
+Node voltages and codes come from `kiris.fake_bench`, in the layout the bench sets:
+`se3` (12 codes, Q10) or `diff4` (16 codes in wire order, DR-29). Default noise,
 supply and jig values are the bench's (notebook 2026-12-11 12:15, firmware d2b8062):
 VCC about 4.96 V, per-round ratio spread about 0.1%, jig bottom node about -13 counts.
 Unwired ADS inputs float near 4,500 counts.
@@ -16,81 +16,28 @@ Unwired ADS inputs float near 4,500 counts.
 
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
-from typing import Literal
 
 import numpy as np
 
-from kiris import circuit, paths, protocol, weights_file
-from kiris import positions as pos
-from kiris.convert import LSB_VOLTS, N_CHANNELS, FloatArray
-from kiris.fake_neuron import BenchNeuron
+from kiris import channels, protocol
+from kiris.fake_bench import (
+    BOARDS,
+    JIG_CHIP,
+    JIG_NAMES,
+    FakeBench,
+    driven,
+    jig_volts,
+    meas_volts,
+    node_volts,
+    to_codes,
+)
+from kiris.fake_bench import model as bench_model
 
-BOARDS = frozenset({"IO", "L1", "L2", "JIG", "BENCH"})  # AGENTS.md hard rule 5
+__all__ = ["BOARDS", "FakeBench", "FakeFirmware"]  # FakeBench lives in kiris.fake_bench
+
 START_S = 1.6  # the Uno's bootloader runs before setup() prints READY
 MEAS_ROUND_S = 0.035  # Q10: 4 conversions at 128 SPS plus serial time
 JIG_ROUND_S = 0.026  # 3 conversions on ADS #3
-JIG_CHANNELS = [8, 9, 10]  # Q7: ADS #3 A0-A2 (top, mid, bottom) in the Q10 channel order
-N_DACS = len(protocol.DAC_MUX_CHANNELS)
-DEFAULT_NEURON = BenchNeuron()  # frozen, so one shared default is safe
-
-
-@dataclass(frozen=True)
-class FakeBench:
-    """What is on the fake bench, and how it misbehaves."""
-
-    boards: frozenset[str] = frozenset({"IO", "JIG"})
-    vcc: float = 4.96  # notebook 2026-12-11: top 24,220 counts at CH 6 2500
-    noise_counts: float = 5.0  # gives the bench's ~0.1% per-round jig ratio spread
-    floating_counts: int = 4500  # unwired ADS inputs (notebook 2026-12-11)
-    r_gold: float = 9965.0  # GOLD 9.96-9.97 kOhm on the meter
-    r_test: float = 10_000.0
-    jig_ground_counts: int = -13  # bottom node offset; cancels in the ratio
-    adc_gain: tuple[float, ...] = (1.0,) * N_CHANNELS
-    adc_offset_counts: tuple[float, ...] = (0.0,) * N_CHANNELS
-    positions: tuple[pos.Position, ...] | None = None  # None: from weights.json
-    params: circuit.CircuitParams | None = None  # None: ideal parts at this VCC
-    firmware_git: str = "0000000"
-    failsafe_s: float = 3.0
-    error_after_rounds: int | None = None  # inject "ERR ADC read failed"
-    seed: int = 0
-    # "boards": as built; "e1a": x1-x4 DACs straight to ADS #1 A0-A3 (roadmap 3.5);
-    # "c0": all 12 ADS inputs on the spare DAC (Q11 C0 harness); "bench": the BENCH
-    # neuron on D (kiris.fake_neuron, roadmap 5.2 channel map).
-    wiring: Literal["boards", "e1a", "c0", "bench"] = "boards"
-    neuron: BenchNeuron = DEFAULT_NEURON
-    dac_gain: tuple[float, ...] = (1.0,) * N_DACS  # per DAC, in DR-11 channel order
-    dac_offset_volts: tuple[float, ...] = (0.0,) * N_DACS
-    ripple: float = 0.0  # 60 Hz on the USB 5V, as a fraction; DAC outputs follow it (E0)
-    ripple_hz: float = 60.0
-
-    def __post_init__(self) -> None:
-        unknown = self.boards - BOARDS
-        if unknown or "IO" not in self.boards:
-            raise ValueError(f"boards must include IO and be from {sorted(BOARDS)}")
-        if {"JIG", "L2"} <= self.boards:
-            raise ValueError("JIG and L2 both use ADS #3 A0-A2 (Q7, Q10)")
-        if self.wiring != "boards" and self.boards & {"L1", "L2"}:
-            raise ValueError("the E1a, C0 and BENCH wirings replace L1/L2 on the ADS inputs")
-        if (self.wiring == "bench") != ("BENCH" in self.boards):
-            raise ValueError('BENCH needs wiring="bench", and that wiring needs BENCH')
-        if len(self.dac_gain) != N_DACS or len(self.dac_offset_volts) != N_DACS:
-            raise ValueError(f"dac_gain and dac_offset_volts need {N_DACS} values")
-
-
-def _model(bench: FakeBench) -> tuple[tuple[pos.Position, ...], circuit.CircuitParams]:
-    positions = bench.positions
-    if positions is None:
-        model = weights_file.load(paths.WEIGHTS_JSON)
-        positions = pos.build(model.network, model.masks)
-    positions = pos.on_boards(positions, tuple(bench.boards & {"L1", "L2"}))
-    params = bench.params or circuit.CircuitParams(
-        ohms={p.id: p.ideal_ohms for p in positions},
-        vos=dict.fromkeys(pos.OPAMPS, 0.0),
-        v_ref=bench.vcc / 2,
-        v_5v=bench.vcc,
-    )
-    return positions, params
 
 
 class FakeFirmware:
@@ -108,7 +55,7 @@ class FakeFirmware:
         self._failsafe_active = False
         self._first_slot = protocol.DEFAULT_FIRST_SLOT  # ORDER: back to 0 1 on reset (DR-27)
         self._discard = protocol.DEFAULT_DISCARD
-        self._model = _model(self.bench) if self.bench.boards & {"L1", "L2"} else None
+        self._model = bench_model(self.bench) if self.bench.boards & {"L1", "L2"} else None
         self._out.append((START_S, f"READY {protocol.FIRMWARE_NAME} {self.bench.firmware_git}"))
 
     # Transport interface
@@ -183,6 +130,7 @@ class FakeFirmware:
             f"VER {protocol.FIRMWARE_NAME} {self.bench.firmware_git} i2c_hz=100000 gain=1 "
             f"sps=128 settle_ms=5 failsafe_ms={round(self.bench.failsafe_s * 1000)} "
             f"order={self._first_slot},{self._discard} dac_mux={mux}"
+            + (f" adc={self.bench.adc}" if self.bench.adc != "se3" else "")
         )
 
     def _order(self, args: list[str]) -> None:
@@ -224,25 +172,37 @@ class FakeFirmware:
             self._emit("ERR needs a round count 1-10000")
             return
         rounds = values[0]
-        volts = self._jig_volts() if jig else self._node_volts()
-        index = JIG_CHANNELS if jig else list(range(N_CHANNELS))
-        driven = self._dac_driven(jig)
+        bench = self.bench
+        lay = bench.layout
+        if jig:
+            columns = [lay.index(n) for n in JIG_NAMES]
+            signal = jig_volts(bench, self._dac_volts)
+            minus = np.full(3, bench.chip_ground_volts[JIG_CHIP])
+            slots = np.arange(3)
+        else:
+            columns = list(range(lay.width))
+            signal, minus = meas_volts(bench, node_volts(bench, self._dac_volts, self._model))
+            slots = np.asarray(lay.slot)
+        follows = driven(bench, lay.names)[columns]
         round_s = JIG_ROUND_S if jig else MEAS_ROUND_S
-        # Q10: a MEAS round converts channel k on all 3 chips at once, k = 0..3 in turn;
+        # Q10: a MEAS round converts slot k on every chip at once, k = 0..3 in turn;
         # a JIG round converts A0, A1, A2 in turn. Each sees the ripple at its own time.
         n = 3 if jig else protocol.N_SLOTS
-        position = (np.arange(n if jig else N_CHANNELS) % n - self._first_slot % n) % n
+        position = (slots - self._first_slot % n) % n
         slot = (position + self._discard) / (n + self._discard)  # ORDER moves each slot in time
         now = self.time_s  # lines appear as rounds finish; the reader's clock catches up
         for r in range(rounds):
-            if self.bench.error_after_rounds is not None and r == self.bench.error_after_rounds:
+            if bench.error_after_rounds is not None and r == bench.error_after_rounds:
                 self._push(now, "ERR ADC read failed")
                 self._busy_until = now
                 return
             t = now + slot * round_s
-            ripple = 1 + self.bench.ripple * np.sin(2 * np.pi * self.bench.ripple_hz * t)
+            ripple = 1 + bench.ripple * np.sin(2 * np.pi * bench.ripple_hz * t)
             now += round_s
-            codes = self._codes(volts * (1 + driven * (ripple - 1)), index)
+            noise = self._rng.normal(0.0, bench.noise_counts, len(columns))
+            codes = to_codes(bench, signal * (1 + follows * (ripple - 1)), minus, columns, noise)
+            if not jig:
+                codes = channels.node_to_wire(codes, lay).tolist()
             self._push(now, ("J " if jig else "D ") + " ".join(str(c) for c in codes))
         self._push(now, f"END {'JIG' if jig else 'MEAS'} {rounds} 0")
         self._busy_until = now
@@ -252,63 +212,3 @@ class FakeFirmware:
         i = protocol.DAC_MUX_CHANNELS.index(channel)
         volts = b.vcc * b.dac_gain[i] * self.dac[channel] / 4096 + b.dac_offset_volts[i]
         return min(max(volts, 0.0), b.vcc)  # the output can't pass its rails
-
-    def _dac_driven(self, jig: bool) -> FloatArray:
-        """1 where a channel follows a DAC output (and so the supply ripple), else 0."""
-        wiring = self.bench.wiring
-        if jig:
-            return np.array([1.0, 1.0, 0.0]) if wiring != "c0" else np.ones(3)
-        mask = np.zeros(N_CHANNELS)
-        if wiring == "c0":
-            mask[:] = 1.0
-        if wiring in ("e1a", "bench"):
-            mask[:4] = 1.0
-        if wiring != "c0" and "JIG" in self.bench.boards:
-            mask[8:10] = 1.0
-        return mask
-
-    def _jig_volts(self) -> FloatArray:
-        b = self.bench
-        if b.wiring == "c0":
-            return np.full(3, self._dac_volts(protocol.SPARE_MUX_CHANNEL))
-        if "JIG" not in b.boards:
-            return np.full(3, np.nan)
-        top = self._dac_volts(protocol.SPARE_MUX_CHANNEL)
-        ground = b.jig_ground_counts * LSB_VOLTS
-        volts: FloatArray = np.asarray(
-            [top, top * b.r_test / (b.r_gold + b.r_test), 0.0], dtype=np.float64
-        )
-        volts += ground
-        return volts
-
-    def _node_volts(self) -> FloatArray:
-        volts = np.full(N_CHANNELS, np.nan)
-        if self.bench.wiring == "c0":
-            return np.full(N_CHANNELS, self._dac_volts(protocol.SPARE_MUX_CHANNEL))
-        if self.bench.wiring == "e1a":
-            volts[:4] = [self._dac_volts(c) for c in protocol.INPUT_MUX_CHANNELS]
-        elif self.bench.wiring == "bench":
-            volts[:4] = [self._dac_volts(c) for c in protocol.INPUT_MUX_CHANNELS]
-            v_ref = self.bench.vcc / 2
-            bench_nodes = self.bench.neuron.nodes(volts[:3] - v_ref)
-            volts[[4, 5, 7, 11]] = [bench_nodes[k] for k in ("h", "div", "out")] + [0.0]
-            volts[[4, 5, 7, 11]] += v_ref
-        elif self._model is not None:
-            positions, params = self._model
-            x = np.array([[self._dac_volts(c) for c in protocol.INPUT_MUX_CHANNELS]]) - params.v_ref
-            nodes = circuit.simulate(positions, params, x)
-            volts[:4] = nodes.x[0] + params.v_ref
-            volts[4:8] = nodes.h[0] + params.v_ref
-            volts[8:11] = nodes.y[0] + params.v_ref
-            volts[11] = params.v_ref
-        if "JIG" in self.bench.boards:
-            volts[8:11] = self._jig_volts()
-        return volts
-
-    def _codes(self, volts: FloatArray, index: list[int]) -> list[int]:
-        b = self.bench
-        gain = np.asarray(b.adc_gain)[index]
-        offset = np.asarray(b.adc_offset_counts)[index]
-        ideal = np.where(np.isnan(volts), b.floating_counts * LSB_VOLTS, volts) / LSB_VOLTS
-        noisy = ideal * gain + offset + self._rng.normal(0.0, b.noise_counts, len(index))
-        return [int(c) for c in np.clip(np.rint(noisy), -32768, 32767)]

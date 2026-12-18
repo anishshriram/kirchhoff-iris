@@ -136,6 +136,9 @@ def main(argv: list[str] | None = None) -> int:
     instrument = open_instrument(port, FakeBench(wiring="e1a", ripple=5e-4))
     try:
         version = instrument.version()
+        if (refused := runs.se3_only(version, "e1a")) is not None:
+            print(refused, file=sys.stderr)
+            return 2
         meas, jig, stopped = acquire(instrument, steps)
     finally:
         instrument.close()

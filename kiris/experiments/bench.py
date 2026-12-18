@@ -155,6 +155,9 @@ def take_run(args: argparse.Namespace) -> int:
     instrument = open_instrument(port, fake)
     try:
         version = instrument.version()
+        if (refused := runs.se3_only(version, "bench")) is not None:
+            print(refused, file=sys.stderr)
+            return 2
         takes, stopped = acquire(instrument, plan)
     finally:
         instrument.close()

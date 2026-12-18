@@ -45,11 +45,13 @@ The Uno answers plain-text lines at 115200 baud and returns raw ADC codes only; 
 | Command | Reply | Does |
 |---|---|---|
 | `SET c1 c2 c3 c4` | `OK SET` | sets the four input DACs (codes 0–4095) |
-| `MEAS n` | n × `D <12 codes>`, then `END MEAS n slow` | n rounds of all 12 channels: x1–x4, h1–h4, y1–y3, ref |
+| `MEAS n` | n × `D <16 codes>`, then `END MEAS n slow` | n rounds of all 16 channels (below) |
 | `JIG n` | n × `J <3 codes>`, then `END JIG n slow` | the resistor jig channels |
 | `CH k v` | `OK CH` | sets the DAC on mux channel k (the spare is channel 6) |
 | `PING` | `OK PING` | keep-alive |
 | `VER` | `VER kirchhoff_iris <git hash> <settings>` | firmware version and fixed settings |
+
+Four ADS1115 read the boards, with ref on input A3 of every chip. Each round reads A0, A1 and A2 against A3 on all four chips at once (so every code is a node minus ref, measured on one chip), then A3 alone on each chip. A `D` line sends x1 x2 x3, h1 h2 h3, y1 y2 y3, x4 h4 spare, then ref on chips 1–4; `meas.csv` stores the same raw codes in node order (x1–x4, h1–h4, y1–y3, spare, ref_1–ref_4) and `metadata.json` names the layout in `adc.mode` (`diff4`). Firmware before this layout sent 12 single-ended codes (x1–x4, h1–h4, y1–y3, ref) and no `adc` in `VER`; those runs still load as `se3`.
 
 `slow` counts conversions whose ready pin (ALERT/RDY) didn't signal completion in time; it should be 0. Errors reply `ERR <reason>`. With no command for 3 s, every DAC returns to mid-scale and the Uno prints `FAILSAFE`.
 
