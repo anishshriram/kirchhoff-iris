@@ -33,7 +33,9 @@
   },
   "superseded": {
     "Parts_2026-12-12T13-16": "BENCH.h1.rf measured warm (handled with fingers); its notes wrongly say by the leads with a 3 min wait",
-    "Parts_2026-12-12T13-20": "BENCH.h1.rf measured warm (handled with fingers); its notes wrongly say by the leads with a 3 min wait"
+    "Parts_2026-12-12T13-20": "BENCH.h1.rf measured warm (handled with fingers); its notes wrongly say by the leads with a 3 min wait",
+    "C1_2026-12-17T19-39": "invalid C1: the out-h jumper was missing (owner, 2026-12-17)",
+    "C1_2026-12-17T19-43": "invalid C1: the x2/x3 DAC wires were still on, although its notes say off (owner, 2026-12-17)"
   },
   "sweeps": {
     "about": "BENCH sweep runs in data/raw by role (owner, 2026-12-12)",
