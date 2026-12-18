@@ -259,7 +259,10 @@ class BenchResults:
 
 def run_all(found: ltspice.Setup, folder: Path, raw: Path = paths.RAW_DIR) -> BenchResults:
     """Analyses A-C on the BENCH model from bench.json and the C0 calibration."""
-    model = bench_model.load(calibration.load_c0(bench_model.model_calibration()))
+    first = five_two_set()[0]  # the model as it stood for the 5.2 set (dated Vos history)
+    model = bench_model.load(
+        calibration.load_c0(bench_model.model_calibration(run_id=first)), run_id=first
+    )
     trimmed = trim(found, folder, model)
     sweeps = [sweep(found, folder, model, trimmed, raw / r) for r in five_two_set()]
     return BenchResults(
