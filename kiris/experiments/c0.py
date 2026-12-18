@@ -179,6 +179,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="owner only (DR-17 amendment): fit a run whose only failure is the pinned file",
     )
+    fit.add_argument(
+        "--accept-chip-shift",
+        metavar="REASON",
+        help="owner only (DR-17 second amendment): fit a run whose only failure is chip gain "
+        "stability against the previous run or the pin; the reason is recorded",
+    )
     cmp = commands.add_parser("compare", help="compare a C0 run or file with the pinned file")
     cmp.add_argument("new", type=Path, help="a C0 run folder or calibration file")
     cmp.add_argument("--against", type=Path, help="older run or file (default: bench.json's pin)")
@@ -192,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
         return c0_compare.compare_command(args.new, args.against, args.out)
     from kiris.experiments import c0_report  # analysis only when fitting
 
-    return c0_report.fit_command(args.run, args.dir, args.accept_pin_shift)
+    return c0_report.fit_command(args.run, args.dir, args.accept_pin_shift, args.accept_chip_shift)
 
 
 if __name__ == "__main__":

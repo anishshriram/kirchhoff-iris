@@ -12,6 +12,11 @@
         "file": "C0_2026-12-17T13-50.json",
         "pinned": "2026-12-17",
         "about": "after the E rewire (DR-24) and offset drift (DR-26); fitted with --accept-pin-shift (owner)"
+      },
+      {
+        "file": "C0_2026-12-17T18-06.json",
+        "pinned": "2026-12-17",
+        "about": "first C0 with the discard firmware (DR-27) and after the Uno GND reseat; fitted with --accept-chip-shift (owner): the A0 dip's removal moved each chip mean about 0.03%"
       }
     ]
   },

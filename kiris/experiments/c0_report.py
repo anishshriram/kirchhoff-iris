@@ -180,7 +180,16 @@ def accepted_shift(folder: Path, directory: Path = calibration.C0_DIR) -> bool:
     return path.is_file() and calibration.read(path).get("pin_shift_accepted") is True
 
 
-def analyse_folder(folder: Path, accept_pin_shift: bool = False) -> C0Result:
+def accepted_chip_shift(folder: Path, directory: Path = calibration.C0_DIR) -> str | None:
+    """The reason the owner gave with `c0 fit --accept-chip-shift`, if this run's file has one."""
+    path = directory / f"{folder.name}.json"
+    reason = calibration.read(path).get("chip_shift_accepted") if path.is_file() else None
+    return reason if isinstance(reason, str) and reason.strip() else None
+
+
+def analyse_folder(
+    folder: Path, accept_pin_shift: bool = False, accept_chip_shift: str | None = None
+) -> C0Result:
     """One C0 run folder with both DR-17 references: its predecessor and the pin.
 
     Results honour an acceptance already recorded by `c0 fit`; they never grant one.
@@ -190,6 +199,7 @@ def analyse_folder(folder: Path, accept_pin_shift: bool = False) -> C0Result:
         reference=reference_for(folder),
         pinned=pinned_for(folder),
         accept_pin_shift=accept_pin_shift or accepted_shift(folder),
+        accept_chip_shift=accept_chip_shift or accepted_chip_shift(folder),
     )
 
 
@@ -200,18 +210,28 @@ def run(folder: Path, out: Path = RESULTS_C0) -> C0Result:
     return result
 
 
-def fit_command(folder: Path, directory: Path | None = None, accept_pin_shift: bool = False) -> int:
+def fit_command(
+    folder: Path,
+    directory: Path | None = None,
+    accept_pin_shift: bool = False,
+    accept_chip_shift: str | None = None,
+) -> int:
     """`c0 fit`: write the calibration file for a real, passing run; never overwrite.
 
     `accept_pin_shift` (owner only, DR-17 amendment) lets through a run whose only
     failure is its distance from the pinned file; the file records that it did.
+    `accept_chip_shift` (owner only, DR-17 second amendment) is a reason that lets
+    through a run whose only failure is gain stability; the file records the reason.
     Re-pinning bench.json stays a separate, deliberate change (DR-20).
     """
     meta = read_metadata(folder)
     if meta.get("fake"):
         print(f"c0: {folder.name} is fake data; no calibration written", file=sys.stderr)
         return 1
-    result = analyse_folder(folder, accept_pin_shift)
+    if accept_chip_shift is not None and not accept_chip_shift.strip():
+        print("c0: --accept-chip-shift needs a reason", file=sys.stderr)
+        return 1
+    result = analyse_folder(folder, accept_pin_shift, accept_chip_shift)
     print(report(result))
     if not result.passed:
         print("c0: the run does not meet the checks; no calibration written", file=sys.stderr)

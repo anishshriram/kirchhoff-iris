@@ -512,7 +512,8 @@
     "reason": "DR-17 needs a previous complete C0 run; take a second run",
     "pinned_run": null,
     "pinned_change_pct": null,
-    "pin_shift_accepted": false
+    "pin_shift_accepted": false,
+    "chip_shift_accepted": null
   },
   "passed": false,
   "settle_shift_mv": [
