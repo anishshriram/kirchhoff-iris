@@ -55,11 +55,20 @@ def test_fake_runs_have_no_pin(tmp_path: Path) -> None:
 
 
 def test_real_runs_use_the_pinned_file(tmp_path: Path) -> None:
-    folder = write(dataclasses.replace(QUIET, adc_gain=ADS1_HIGH), SMALL, tmp_path, fake=False)
+    # The pin in force now is diff4 (DR-29, owner 2026-12-18), so a run taken now is diff4.
+    diff4 = dataclasses.replace(QUIET, adc="diff4")
+    folder = write(diff4, SMALL, tmp_path / "diff4", fake=False)
     pin = c0_report.pinned_for(folder)
     path = pinned_calibration()
+    doc = calibration.read(path)
     assert pin is not None and pin[0] == path.stem
-    assert pin[1] == calibration.read(path)["chip_gain"]
+    assert pin[1] == doc.get("stability_gain", doc["chip_gain"])
+
+
+def test_a_run_of_another_layout_than_the_pin_has_none(tmp_path: Path) -> None:
+    """DR-29: an se3 run taken under the diff4 pin has no pin to hold to."""
+    folder = write(dataclasses.replace(QUIET, adc_gain=ADS1_HIGH), SMALL, tmp_path, fake=False)
+    assert c0_report.pinned_for(folder) is None
 
 
 def test_a_run_off_the_pin_fails_and_is_not_fitted(

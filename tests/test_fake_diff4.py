@@ -149,8 +149,15 @@ RAW_MEAS = sorted(p.parent for p in paths.RAW_DIR.glob("*/meas.csv"))
 
 @pytest.mark.parametrize("folder", RAW_MEAS, ids=[p.name for p in RAW_MEAS])
 def test_every_raw_meas_run_still_loads(folder: Path) -> None:
+    # DR-29: real diff4 runs exist now; each run loads in the layout its metadata
+    # names, and every run that names none is still read as se3, unchanged.
+    mode = rawdata.read_metadata(folder).get("adc", {}).get("mode", "se3")
     try:
-        run = rawdata.load_meas_run(folder)
+        run = rawdata.load_meas_run(folder, frozenset({"se3", "diff4"}))
     except rawdata.IncompleteRunError:
         return
-    assert run.layout is channels.SE3 and all(t.shape[1] == 12 for t in run.takes)
+    if mode == "diff4":
+        assert run.layout is channels.DIFF4
+        assert all(t.shape[1] == len(channels.DIFF4.names) for t in run.takes)
+    else:
+        assert run.layout is channels.SE3 and all(t.shape[1] == 12 for t in run.takes)

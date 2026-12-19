@@ -147,12 +147,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--a", default="h1", choices=NAMES, help="default h1 (ADS #2 A0)")
     parser.add_argument("--b", default="h4", choices=NAMES, help="default h4 (se3: ADS #2 A3)")
     parser.add_argument("--dmm-mv", type=float, help="DMM reading of the node minus ref (mV)")
-    parser.add_argument("--calibration", type=Path, help="C0 file (default: bench.json's pin)")
+    parser.add_argument(
+        "--calibration", type=Path, help="C0 file (default: the pin in force for --before)"
+    )
     args = parser.parse_args(argv)
     from kiris import calibration
-    from kiris.experiments.bench_model import pinned_calibration
+    from kiris.experiments.bench_model import pin_for_run
 
-    c0 = calibration.load_c0(args.calibration or pinned_calibration())
+    # DR-26: the pin in force when the runs were taken, so an se3 run keeps its se3
+    # pin after the first diff4 pin (DR-29). before=False always returns a pin.
+    c0 = calibration.load_c0(args.calibration or pin_for_run(args.before[0].name))
     try:
         before, layout = load_takes(args.before)
         after, after_layout = load_takes(args.swapped)

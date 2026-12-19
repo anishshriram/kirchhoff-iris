@@ -5,13 +5,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from kiris import capture
+from kiris import capture, paths
 from kiris.convert import CHANNEL_NAMES, IDENTITY, LSB_VOLTS, IntArray
 from kiris.experiments import ads_check
 from kiris.experiments.ads_check import gap, split
 
 A, B, REF = (CHANNEL_NAMES.index(n) for n in ("h1", "h4", "ref"))
 NODE_V, REF_V = 2.5052, 2.5000
+SE3_PIN = paths.DATA_DIR / "calibration" / "C0" / "C0_2026-12-17T18-06.json"
 
 
 @pytest.fixture(autouse=True)
@@ -73,7 +74,18 @@ def test_command_runs_on_fake_meas_runs(tmp_path: Path, capsys: pytest.CaptureFi
         args += ["--experiment", "ADS", "--out", str(tmp_path)]
         assert capture.main(args, pause=lambda take: None) == 0
     first, second = sorted(tmp_path.iterdir())
-    code = ads_check.main(["--before", str(first), "--swapped", str(second), "--dmm-mv", "5.0"])
+    # The fake capture writes se3 runs; taken now, they fall under the diff4 pin
+    # (DR-29), so name an se3 C0 file.
+    args = ["--before", str(first), "--swapped", str(second), "--dmm-mv", "5.0"]
+    code = ads_check.main([*args, "--calibration", str(SE3_PIN)])
     assert code == 0
     out = capsys.readouterr().out
     assert "before C0" in out and "vs DMM" in out and "channel" in out
+
+
+def test_old_se3_runs_keep_their_pin(capsys: pytest.CaptureFixture[str]) -> None:
+    """DR-26: by default a run is converted with the pin in force when it was taken."""
+    before, swapped = (paths.RAW_DIR / f"C1_2026-12-17T{t}" for t in ("21-23", "21-29"))
+    assert ads_check.main(["--before", str(before), "--swapped", str(swapped)]) == 0
+    out = capsys.readouterr().out
+    assert "before C0" in out and "raw only" not in out
