@@ -110,7 +110,8 @@ def vos_from_run(folder: Path, node: str, calibration: Calibration) -> float:
         raise BenchModelError(
             f"{folder.name} is {run.layout.name}; its C0 file is {calibration.adc} (DR-29)"
         )
-    rel = node_minus_ref(np.concatenate(run.takes), run.layout, calibration)
+    # DR-30: the hold take checks stability; Vos comes from the takes after it.
+    rel = node_minus_ref(np.concatenate(run.measured_takes), run.layout, calibration)
     if node not in rel:
         raise BenchModelError(f"{folder.name}: no {node} column in the {run.layout.name} layout")
     return float(np.mean(rel[node]))

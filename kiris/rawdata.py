@@ -59,6 +59,19 @@ class MeasRun:
     slow: int
     layout: channels.Layout = channels.SE3
 
+    @property
+    def hold_take(self) -> int | None:
+        """The 1-based take that is the DR-30 hold, as metadata.json names it, else None."""
+        hold = self.meta.get("hold")
+        take = hold.get("take") if isinstance(hold, dict) else None
+        return take if isinstance(take, int) and not isinstance(take, bool) else None
+
+    @property
+    def measured_takes(self) -> tuple[IntArray, ...]:
+        """The takes an analysis averages: every take but the hold (DR-30)."""
+        skip = self.hold_take
+        return tuple(t for k, t in enumerate(self.takes, start=1) if k != skip)
+
 
 @dataclass(frozen=True)
 class JigRun:

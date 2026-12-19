@@ -142,9 +142,13 @@ def build_metadata(
     notes: str,
     fake: bool,
     repo: Path = paths.REPO_ROOT,
+    hold: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
-    """metadata.json for a run taken now with the firmware that answered `version`."""
-    return {
+    """metadata.json for a run taken now with the firmware that answered `version`.
+
+    `hold` is the DR-30 hold's entry (`kiris.hold.HoldResult.as_metadata`), if taken.
+    """
+    meta: dict[str, object] = {
         "run_id": run_id(experiment, when),
         "experiment": experiment,
         "date": when.isoformat(timespec="seconds"),
@@ -161,6 +165,38 @@ def build_metadata(
         "firmware_matches_repo": None if fake else firmware_matches_repo(version.git, repo),
         "fake": fake,
     }
+    if hold is not None:
+        meta["hold"] = dict(hold)
+    return meta
+
+
+def _hold_errors(hold: object) -> list[str]:
+    """DR-30: the optional `hold` entry: which take, how judged, and the verdict."""
+    if not isinstance(hold, dict):
+        return ["hold must be an object"]
+
+    def whole(key: str) -> bool:
+        v = hold.get(key)
+        return isinstance(v, int) and not isinstance(v, bool) and v >= 1
+
+    pp = hold.get("pp_mv")
+    limit = hold.get("limit_mv")
+    ok = (
+        all(whole(k) for k in ("take", "rounds", "window"))
+        and isinstance(limit, (int, float))
+        and not isinstance(limit, bool)
+        and limit > 0
+        and isinstance(pp, dict)
+        and bool(pp)
+        and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in pp.values())
+        and isinstance(hold.get("ok"), bool)
+        and isinstance(hold.get("blocking"), bool)
+    )
+    if not ok:
+        return ["hold needs take, rounds, window (int >= 1), limit_mv, pp_mv, ok and blocking"]
+    if hold["rounds"] < hold["window"]:
+        return ["hold rounds must be at least its window"]
+    return []
 
 
 def _field_errors(meta: Mapping[str, object]) -> list[str]:
@@ -217,6 +253,8 @@ def validate(meta: Mapping[str, object]) -> list[str]:
         errors.append("adc needs gain (str), sps (int) and n_avg (int >= 1)")
     elif adc.get("mode", channels.DEFAULT_LAYOUT) not in channels.LAYOUTS:
         errors.append(f"adc.mode must be one of {sorted(channels.LAYOUTS)} (absent: se3)")
+    if "hold" in meta:
+        errors += _hold_errors(meta["hold"])
     return errors
 
 
