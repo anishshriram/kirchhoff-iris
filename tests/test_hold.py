@@ -53,10 +53,13 @@ def test_absolute_ref_movement_is_not_judged() -> None:
     assert set(result.pp_mv) == {"x1", "x2", "x3", "h1", "h4"}
 
 
-def test_the_limit_is_strict() -> None:
-    codes = flat(DIFF4)
-    codes[:100, DIFF4.index("h2")] += 0.5 * MV  # a 0.5 mV step: exactly at the limit
-    assert hold.judge(codes, DIFF4, blocking=False).failing == ["h2"]
+def test_steps_just_over_and_under_the_limit() -> None:
+    # Bracketing the limit: a step of exactly 0.5 mV lands on either side of it by
+    # floating-point rounding, which differs between numpy builds.
+    for step_mv, failing in ((0.51, ["h2"]), (0.49, [])):
+        codes = flat(DIFF4)
+        codes[:100, DIFF4.index("h2")] += step_mv * MV
+        assert hold.judge(codes, DIFF4, blocking=False).failing == failing
 
 
 def test_only_c1_is_blocking() -> None:
