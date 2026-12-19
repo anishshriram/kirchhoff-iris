@@ -73,9 +73,13 @@ python -m kiris.experiments.c0 fit data/raw/C0_<...>             # write its cal
 python -m kiris.experiments.c0 compare data/raw/C0_<...>         # against the pinned file; changes nothing
 python -m kiris.experiments.ads_check --before data/raw/<run> --swapped data/raw/<run>  # two channels on one node, wires swapped
 python -m kiris.experiments.bench run --input x1 --power "laptop battery"  # sweep the test neuron
+python -m kiris.experiments.l1_sweep c2 --xbar x1bar x2bar x3bar --power "laptop battery"  # L1 input inverters
+python -m kiris.experiments.l1_sweep c4 --neuron h2 --show       # print one hidden neuron's ReLU sweep plan
 ```
 
 The BENCH sweep, C1 Vos runs and `ads_check` read both layouts. With the four-chip layout the test neuron is wired x1–x3 to ADS #1 A0–A2, h to ADS #2 A0, the op-amp output to ADS #2 A1 and the ref divider to ADS #4 A2, with ref on every A3. A real run needs a C0 pin of its own layout. A C1 capture starts with a 200-round hold at rest (take 1 of `meas.csv`). If h, the op-amp output or x1–x3 minus ref wander 0.5 mV or more in 20-round means, no Vos takes are measured; `--hold` on other MEAS runs only warns. E1a still needs the single-ended firmware, because it reads x4 on ADS #1 A3.
+
+The L1 sweeps need the four-chip layout. C2 reads up to three x̄ lines on ADS #3 A0–A2 (y1–y3, jig unplugged) while x1–x4 are swept in turn. C4 sweeps one input of one hidden neuron, with its (−) node on ADS #4 A2 and its op-amp output on y3 (`--out`). The plan picks the input and, where the kink is out of range with the others at 2048, holds some inputs at ±1 V; `--show` prints it without measuring. The C4 model takes the parts from `placement.csv`, the x̄ lines from the C2 runs before it, and Vos from the neuron's own (−) reading.
 
 The pack selector reads complete `Pack_*` jig runs from `data/raw/`, writes `results/pack/summary.json` and `bags.csv`, and reports excluded parts and the largest pair mismatch. It refuses incomplete runs, a mismatch over 0.05%, or an attempt to replace existing placement values. The test-neuron sweep is compared with a model built from measured parts: `data/build/bench.json` names the jig run of each part and the run that measured the op-amp offset.
 
