@@ -165,3 +165,15 @@ def test_expected_nets_use_each_positions_line() -> None:
 def test_committed_maps_are_up_to_date(name: str) -> None:
     written = Path(LAYOUT_DIR / f"{name}.csv")
     assert written.read_text() == to_csv(build(name, POSITIONS, PARTS)), "run make maps"
+
+
+@pytest.mark.parametrize("name", ["L1", "L2"])
+def test_power_comes_over_two_5v_and_two_gnd_wires(name: str) -> None:
+    # Owner, 2026-12-19, after the D 5 V feed fault: two wires each, none shared.
+    b = build(name, POSITIONS, PARTS)
+    feeds = [
+        i
+        for i in b.items
+        if any(isinstance(e, Offboard) and e.where.startswith("E A") for e in i.ends)
+    ]
+    assert sorted(i.nets[0] for i in feeds) == ["5v", "5v", "gnd", "gnd"]
