@@ -13,6 +13,9 @@
 //                       thrown-away conversions (0-3); 0 1 at start-up (DR-27).
 //                       Output order unchanged; VER shows order=f,d
 //   VER              -> VER kirchhoff_iris <git> <settings>; adc=diff4 names the layout
+//   DEMO             -> demo mode (Q13): "DEMO <flower> <true> <pick>" per flower until
+//                       any byte arrives, then "DEMO stopped" and every DAC at 2048.
+//                       D5 held to GND at power-up starts it with no PC.
 // Errors reply "ERR <reason>". "slow" counts conversions whose RDY pin didn't
 // fall within the timeout or that had to be polled. On start-up: "READY kirchhoff_iris
 // <git>". With no command for FAILSAFE_MS: every DAC to 2048 and "FAILSAFE".
@@ -25,6 +28,7 @@
 #include <string.h>
 
 #include "config.h"
+#include "demo.h"
 #include "io.h"
 
 namespace {
@@ -218,6 +222,13 @@ bool runCommand(char *text) {
     reply(noMoreTokens() ? F("OK PING") : F("ERR PING takes no arguments"));
   } else if (strcmp(name, "VER") == 0) {
     commandVersion();
+  } else if (strcmp(name, "DEMO") == 0) {
+    if (!noMoreTokens()) {
+      reply(F("ERR DEMO takes no arguments"));
+      return false;
+    }
+    demoRun(oled);
+    lastDacWriteMs = millis();
   } else {
     reply(F("ERR unknown command"));
     return false;
@@ -263,6 +274,11 @@ void setup() {
   if (!ok) {
     reply(F("ERR I2C device missing at start-up"));
   }
+  if (demoRequestedAtBoot()) {  // Q13: no PC, D5 to GND at power-up
+    demoRun(oled);
+    lastDacWriteMs = millis();
+  }
+  lastCommandMs = millis();
 }
 
 void loop() {

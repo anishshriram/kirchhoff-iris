@@ -52,3 +52,7 @@ const uint8_t DEFAULT_DISCARD = 1;
 // Q10: GAIN_ONE (+/-4.096 V), 128 SPS, single shot. Settings shown by VER.
 const uint8_t ADC_GAIN = 1;
 const uint8_t ADC_SPS = 128;
+
+// Demo mode (Q13, roadmap 9.1). D5 to GND (button, or a jumper) at power-up starts it.
+const uint8_t BUTTON_PIN = 5;  // Q13: INPUT_PULLUP
+const uint8_t DEMO_ROUNDS = 4;  // Q10: N = 4 until E2 sets it
