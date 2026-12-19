@@ -14,6 +14,10 @@ it, so c = (before + after) / 2 and w = (before - after) / 2. Each is reported
 raw and with the C0 file `data/build/bench.json` pins (DR-20). DMM readings of
 the node minus ref, if given, show which channel agrees with the meter.
 
+Runs may be se3 or diff4 (DR-29), all of one layout. In diff4, a - ref is read
+differentially on a's own chip; the C0 rows need a pin of the same layout and are
+left out, with a note, when the pin is of the other.
+
     .venv/bin/python -m kiris.experiments.ads_check --before data/raw/ADS_<...> \\
         --swapped data/raw/ADS_<...> [--a h1 --b h4] [--dmm-mv 5.1]
 """
@@ -25,8 +29,13 @@ from pathlib import Path
 
 import numpy as np
 
-from kiris.convert import CHANNEL_NAMES, IDENTITY, Calibration, IntArray, calibrated_volts
+from kiris import channels
+from kiris.convert import Calibration, IntArray, node_minus_ref
 from kiris.rawdata import load_meas_run
+
+NAMES = sorted(
+    {n for lay in channels.LAYOUTS.values() for n in lay.names if not n.startswith("ref")}
+)
 
 # A part counts when it is clear of both the take-to-take noise and C0's own
 # residual limit (roadmap 3.6: 0.25 mV).
@@ -57,13 +66,22 @@ class Split:
     verdict: str
 
 
-def gap(takes: list[IntArray], a: str, b: str, calibration: Calibration = IDENTITY) -> Gap:
-    """Means over takes of a - ref, b - ref and a - b (mV); each take's mean is one sample."""
-    ia, ib, ir = (CHANNEL_NAMES.index(n) for n in (a, b, "ref"))
+def gap(
+    takes: list[IntArray],
+    a: str,
+    b: str,
+    calibration: Calibration | None = None,
+    layout: channels.Layout = channels.SE3,
+) -> Gap:
+    """Means over takes of a - ref, b - ref and a - b (mV); each take's mean is one sample.
+
+    No calibration: raw codes.
+    """
     per_take = []
     for codes in takes:
-        volts = calibrated_volts(codes, calibration).mean(axis=0) * 1e3
-        per_take.append((volts[ia] - volts[ir], volts[ib] - volts[ir], volts[ia] - volts[ib]))
+        rel = node_minus_ref(codes, layout, calibration)
+        va, vb = float(rel[a].mean()) * 1e3, float(rel[b].mean()) * 1e3
+        per_take.append((va, vb, va - vb))
     rows = np.array(per_take)
     n = len(rows)
     se = float(np.std(rows[:, 2], ddof=1) / np.sqrt(n)) if n > 1 else float("nan")
@@ -92,9 +110,13 @@ def split(before: Gap, after: Gap) -> Split:
     return Split(before.a_minus_b, after.a_minus_b, channel, wire, se, verdict)
 
 
-def load_takes(folders: list[Path]) -> list[IntArray]:
-    """Every MEAS take of the given runs."""
-    return [take for folder in folders for take in load_meas_run(folder).takes]
+def load_takes(folders: list[Path]) -> tuple[list[IntArray], channels.Layout]:
+    """Every MEAS take of the given runs, which must share one ADC layout."""
+    loaded = [load_meas_run(folder, frozenset(channels.LAYOUTS)) for folder in folders]
+    layouts = {run.layout.name for run in loaded}
+    if len(layouts) != 1:
+        raise ValueError(f"runs mix ADC layouts {sorted(layouts)} (DR-29)")
+    return [take for run in loaded for take in run.takes], loaded[0].layout
 
 
 def report(
@@ -122,8 +144,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="two ADC channels on one node, wires swapped")
     parser.add_argument("--before", type=Path, nargs="+", required=True, help="MEAS runs")
     parser.add_argument("--swapped", type=Path, nargs="+", required=True, help="MEAS runs")
-    parser.add_argument("--a", default="h1", choices=CHANNEL_NAMES, help="default h1 (ADS #2 A0)")
-    parser.add_argument("--b", default="h4", choices=CHANNEL_NAMES, help="default h4 (ADS #2 A3)")
+    parser.add_argument("--a", default="h1", choices=NAMES, help="default h1 (ADS #2 A0)")
+    parser.add_argument("--b", default="h4", choices=NAMES, help="default h4 (se3: ADS #2 A3)")
     parser.add_argument("--dmm-mv", type=float, help="DMM reading of the node minus ref (mV)")
     parser.add_argument("--calibration", type=Path, help="C0 file (default: bench.json's pin)")
     args = parser.parse_args(argv)
@@ -131,12 +153,26 @@ def main(argv: list[str] | None = None) -> int:
     from kiris.experiments.bench_model import pinned_calibration
 
     c0 = calibration.load_c0(args.calibration or pinned_calibration())
-    before, after = load_takes(args.before), load_takes(args.swapped)
+    try:
+        before, layout = load_takes(args.before)
+        after, after_layout = load_takes(args.swapped)
+        if after_layout is not layout:
+            raise ValueError("the before and swapped runs are of different ADC layouts (DR-29)")
+        for name in (args.a, args.b):
+            layout.index(name)
+    except ValueError as err:
+        print(f"ads_check: {err}", file=sys.stderr)
+        return 2
+    steps: list[tuple[str, Calibration | None]] = [("raw", None)]
+    if c0.adc == layout.name:
+        steps.append(("C0", c0))
+    else:
+        print(f"ads_check: the C0 file is {c0.adc}, the runs {layout.name}: raw only (DR-29)")
     gaps: dict[str, Gap] = {}
     splits: dict[str, Split] = {}
-    for label, cal in (("raw", IDENTITY), ("C0", c0)):
-        gaps[f"before {label}"] = gap(before, args.a, args.b, cal)
-        gaps[f"swapped {label}"] = gap(after, args.a, args.b, cal)
+    for label, cal in steps:
+        gaps[f"before {label}"] = gap(before, args.a, args.b, cal, layout)
+        gaps[f"swapped {label}"] = gap(after, args.a, args.b, cal, layout)
         splits[label] = split(gaps[f"before {label}"], gaps[f"swapped {label}"])
     print(report(args.a, args.b, gaps, splits, args.dmm_mv))
     return 0

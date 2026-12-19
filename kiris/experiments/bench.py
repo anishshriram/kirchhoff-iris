@@ -9,8 +9,12 @@ every other input is measured, not assumed (Q8). In order:
    high after a step), then the ROUNDS-round take the analysis uses.
 
 Each take sends its setting and its measurement back to back (DR-16). plan.json
-records the plan and which ADS channel reads which node (CHANNELS), so the
-analysis (kiris.experiments.bench_analysis) never guesses the wiring.
+records the plan, the firmware's ADC layout and which ADS channel reads which node,
+so the analysis (kiris.experiments.bench_analysis) never guesses the wiring:
+- se3 (roadmap 5.2): `CHANNELS`, Q10 channel indices, as every earlier run stored them;
+- diff4 (DR-29): `DIFF4_NODES`, column names. DIV moves to ADS #4 A2 (spare; owner,
+  2026-12-17) and the op-amp output to ADS #2 A1, which DIV frees, because ADS #2 A3
+  becomes ref. h stays on ADS #2 A0.
 
     KIRIS_PORT=/dev/cu.usbmodem1301 .venv/bin/python -m kiris.experiments.bench run \\
         --input x1 --power "laptop battery"
@@ -22,7 +26,7 @@ import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from kiris import config, paths, protocol, runs
+from kiris import channels, config, paths, protocol, runs
 from kiris.capture import FAKE_RUNS_DIR, csv_text
 from kiris.clock import local_now
 from kiris.fake_firmware import FakeBench
@@ -35,6 +39,10 @@ REST_CODE = protocol.DAC_MID
 # read back at D's rows on ADS #1 A0-A2, h on ADS #2 A0, the ref divider on A1, the
 # op-amp output (pin 7) on A3, ref on ADS #3 A3.
 CHANNELS = {"x1": 0, "x2": 1, "x3": 2, "h": 4, "div": 5, "out": 7, "ref": 11}
+# The same wiring as column names, per layout: which column holds each bench node.
+SE3_NODES = {"x1": "x1", "x2": "x2", "x3": "x3", "h": "h1", "div": "h2", "out": "h4"}
+DIFF4_NODES = {"x1": "x1", "x2": "x2", "x3": "x3", "h": "h1", "out": "h2", "div": "spare"}
+NODE_COLUMNS = {"se3": SE3_NODES, "diff4": DIFF4_NODES}
 COARSE = (1240, 2890, 50)  # about 1.5-3.5 V: h from about +1 V down to off
 FINE = (1950, 2100, 5)  # around the kink (code ~2010 for x1 with x2, x3 at rest)
 SETTLE_ROUNDS = 5
@@ -57,10 +65,18 @@ class Plan:
     rounds: int = ROUNDS
     hold_rounds: int = HOLD_ROUNDS
     rest_code: int = REST_CODE
+    adc: str = "se3"  # the firmware's ADC layout (DR-29)
 
     def __post_init__(self) -> None:
         if self.swept not in INPUTS:
             raise ValueError(f"swept input must be one of {INPUTS}")
+        if self.adc not in NODE_COLUMNS:
+            raise ValueError(f"adc must be one of {sorted(NODE_COLUMNS)}")
+
+    @property
+    def nodes(self) -> dict[str, str]:
+        """The column (node-order name) of each bench node in this layout."""
+        return NODE_COLUMNS[self.adc]
 
     @property
     def codes(self) -> tuple[int, ...]:
@@ -86,20 +102,24 @@ class Plan:
 
     def to_json(self) -> str:
         """plan.json text."""
-        doc = {
+        doc: dict[str, object] = {
             **asdict(self),
             "sequence": list(self.sequence),
-            "channels": CHANNELS,
+            "channels": CHANNELS if self.adc == "se3" else DIFF4_NODES,
             "meas_takes": "the hold; then settle, fit for each point in sequence",
         }
+        if self.adc == "se3":
+            del doc["adc"]  # se3 plan.json files stay as every earlier run wrote them
         return json.dumps(doc, indent=2) + "\n"
 
     @classmethod
     def from_json(cls, text: str) -> "Plan":
         """Read plan.json back; refuse a channel map other than this script's."""
         doc = json.loads(text)
-        if doc.get("channels") != CHANNELS:
-            raise ValueError(f"plan.json channels {doc.get('channels')} are not {CHANNELS}")
+        adc = str(doc.get("adc", "se3"))
+        expected: object = CHANNELS if adc == "se3" else NODE_COLUMNS.get(adc)
+        if doc.get("channels") != expected:
+            raise ValueError(f"plan.json channels {doc.get('channels')} are not {expected}")
 
         def triple(key: str) -> tuple[int, int, int]:
             a, b, c = (int(v) for v in doc[key])
@@ -113,6 +133,7 @@ class Plan:
             rounds=int(doc["rounds"]),
             hold_rounds=int(doc["hold_rounds"]),
             rest_code=int(doc["rest_code"]),
+            adc=adc,
         )
 
 
@@ -138,7 +159,7 @@ def run_files(instrument: Instrument, plan: Plan, takes: list[Measurement]) -> d
         "plan.json": plan.to_json(),
     }
     if takes:
-        files["meas.csv"] = csv_text(takes)
+        files["meas.csv"] = csv_text(takes, channels.layout(plan.adc))
     return files
 
 
@@ -150,14 +171,14 @@ def take_run(args: argparse.Namespace) -> int:
         print("bench: --power is required on the real Uno", file=sys.stderr)
         return 2
     when = local_now()
-    plan = Plan(swept=args.input)
-    fake = FakeBench(boards=frozenset(args.boards), wiring="bench", ripple=3e-4, ripple_hz=91.65)
+    # The fake answers like the repo's firmware (DR-29); a real Uno says its layout in VER.
+    fake = FakeBench(
+        boards=frozenset(args.boards), wiring="bench", adc="diff4", ripple=3e-4, ripple_hz=91.65
+    )
     instrument = open_instrument(port, fake)
     try:
         version = instrument.version()
-        if (refused := runs.se3_only(version, "bench")) is not None:
-            print(refused, file=sys.stderr)
-            return 2
+        plan = Plan(swept=args.input, adc=version.layout.name)
         takes, stopped = acquire(instrument, plan)
     finally:
         instrument.close()

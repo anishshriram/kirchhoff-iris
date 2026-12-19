@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from kiris import calibration, paths
-from kiris.convert import IDENTITY, Calibration
+from kiris.convert import Calibration, identity
 from kiris.experiments import bench_model
 from kiris.experiments.bench import INPUTS
 from kiris.experiments.bench_analysis import (
@@ -33,7 +33,7 @@ from kiris.experiments.bench_analysis import (
     analyse,
     load,
 )
-from kiris.rawdata import read_metadata
+from kiris.rawdata import read_metadata, run_layout
 
 RESULTS_BENCH = paths.RESULTS_DIR / "BENCH"
 
@@ -41,12 +41,23 @@ RESULTS_BENCH = paths.RESULTS_DIR / "BENCH"
 def calibration_for(
     folder: Path, bench_file: Path = bench_model.BENCH_FILE
 ) -> tuple[Calibration, str]:
-    """The C0 file pinned when a real run was taken (DR-20, DR-26); identity for a fake one."""
-    if read_metadata(folder).get("fake"):
-        return IDENTITY, "identity (fake run)"
+    """The C0 file pinned when a real run was taken (DR-20, DR-26); identity for a fake one.
+
+    The pin must be of the run's ADC layout (DR-29): a diff4 sweep needs a diff4 C0 pin.
+    """
+    meta = read_metadata(folder)
+    layout = run_layout(meta)
+    if meta.get("fake"):
+        return identity(layout), "identity (fake run)"
     path = bench_model.pin_for_run(folder.name, bench_file)
     assert path is not None  # before=False always returns a pin
-    return calibration.load_c0(path), path.name
+    cal = calibration.load_c0(path)
+    if cal.adc != layout.name:
+        raise bench_model.BenchModelError(
+            f"{folder.name} is {layout.name}, but the C0 pinned then ({path.name}) is "
+            f"{cal.adc}: pin a {layout.name} C0 first (DR-29)"
+        )
+    return cal, path.name
 
 
 def plot(result: BenchResult, path: Path) -> None:

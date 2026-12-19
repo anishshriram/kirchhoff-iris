@@ -148,10 +148,10 @@ def node_volts(
     if bench.wiring == "bench":
         v_ref = bench.vcc / 2
         bench_nodes = bench.neuron.nodes(np.asarray(inputs[:3]) - v_ref)
-        # se3: the roadmap 5.2 channel map. diff4: DIV on ADS #4 A2 (owner, 2026-12-17);
-        # h and the op-amp output keep their columns until the BENCH analysis reads diff4.
-        div = "spare" if bench.adc == "diff4" else "h2"
-        for name, key in (("h1", "h"), (div, "div"), ("h4", "out")):
+        # kiris.experiments.bench: roadmap 5.2's map (se3), or DIV on ADS #4 A2 and the
+        # op-amp output on ADS #2 A1 (diff4, DR-29).
+        div, out = ("spare", "h2") if bench.adc == "diff4" else ("h2", "h4")
+        for name, key in (("h1", "h"), (div, "div"), (out, "out")):
             nodes[name] = bench_nodes[key] + v_ref
         nodes["ref"] = v_ref
     elif simulated is not None:
