@@ -111,12 +111,12 @@ def split(before: Gap, after: Gap) -> Split:
 
 
 def load_takes(folders: list[Path]) -> tuple[list[IntArray], channels.Layout]:
-    """Every MEAS take of the given runs, which must share one ADC layout."""
+    """Every MEAS take of the given runs but a DR-30 hold; they must share one ADC layout."""
     loaded = [load_meas_run(folder, frozenset(channels.LAYOUTS)) for folder in folders]
     layouts = {run.layout.name for run in loaded}
     if len(layouts) != 1:
         raise ValueError(f"runs mix ADC layouts {sorted(layouts)} (DR-29)")
-    return [take for run in loaded for take in run.takes], loaded[0].layout
+    return [take for run in loaded for take in run.measured_takes], loaded[0].layout
 
 
 def report(

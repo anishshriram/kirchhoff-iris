@@ -5,6 +5,11 @@ Examples (real Uno only with KIRIS_PORT or --port; otherwise the fake):
     python -m kiris.capture jig 20 --code 2500 --takes 20 --experiment E0 --power "laptop battery"
     python -m kiris.capture meas 10 --set 2048 2048 2048 2048 --experiment E1 --power charger
     python -m kiris.capture meas 200 --set 1638 2048 2048 2048 --first-slot 1 --experiment SLOT ...
+    python -m kiris.capture meas 200 --set 2048 2048 2048 2048 --takes 3 --experiment C1 ...
+
+C1 always starts with the DR-30 hold (`--hold`, at least 200 rounds at rest): it is
+take 1 of meas.csv and metadata.json's `hold` names it. If any wired node's node - ref
+wanders 0.5 mV or more, C1 stops there (exit 1); `--hold` on other MEAS runs only warns.
 
 Each take sends its DAC setting and the measure command back to back (DR-16), so
 the 3 s fail-safe can't fire in between; between takes the operator may take as
@@ -22,10 +27,10 @@ from pathlib import Path
 
 import numpy as np
 
-from kiris import channels, config, paths, protocol, runs
+from kiris import channels, config, hold, paths, protocol, runs
 from kiris.clock import local_now
 from kiris.convert import LSB_VOLTS, jig_ratio
-from kiris.instrument import InstrumentError, Measurement, open_instrument
+from kiris.instrument import Instrument, InstrumentError, Measurement, open_instrument
 from kiris.rawdata import JIG_HEADER, meas_header
 
 FAKE_RUNS_DIR = paths.REPO_ROOT / "build" / "fake-runs"  # git-ignored; never data/raw
@@ -146,6 +151,12 @@ def _parser() -> argparse.ArgumentParser:
         choices=range(protocol.MAX_DISCARD + 1),
         help="conversions thrown away at each round start (ORDER; default 1, DR-27)",
     )
+    parser.add_argument(
+        "--hold",
+        type=int,
+        metavar="ROUNDS",
+        help=f"MEAS: DR-30 hold at rest first (C1: always, at least {hold.HOLD_ROUNDS})",
+    )
     parser.add_argument("--port", help="serial port (else KIRIS_PORT; neither: the fake)")
     parser.add_argument("--out", type=Path, help="parent folder (default data/raw/)")
     return parser
@@ -165,6 +176,10 @@ def main(argv: list[str] | None = None, pause: Callable[[int], None] = _operator
     if args.kind == "meas" and args.set is None:
         print("capture: meas needs --set c1 c2 c3 c4", file=sys.stderr)
         return 2
+    hold_rounds = _hold_rounds(args.kind, args.experiment, args.hold)
+    if isinstance(hold_rounds, str):
+        print(f"capture: {hold_rounds}", file=sys.stderr)
+        return 2
     boards = args.boards or (["IO", "JIG"] if args.kind == "jig" else ["IO"])
     out = args.out or (paths.RAW_DIR if port else FAKE_RUNS_DIR)
     when = local_now()
@@ -183,10 +198,22 @@ def main(argv: list[str] | None = None, pause: Callable[[int], None] = _operator
             c1, c2, c3, c4 = args.set
             return instrument.meas(args.rounds, (c1, c2, c3, c4))
 
-        done, stopped = run_takes(take, args.takes, pause)
+        held: list[Measurement] = []
+        verdict: hold.HoldResult | None = None
+        stopped: str | None = None
+        if hold_rounds:
+            held, verdict, stopped = _take_hold(instrument, hold_rounds, args.experiment, version)
+        if stopped is None and not (verdict and verdict.blocking and not verdict.ok):
+            done, stopped = run_takes(take, args.takes, pause)
+        else:
+            done = []
+        done = held + done
     finally:
         instrument.close()
+    blocked = verdict is not None and verdict.blocking and not verdict.ok
     notes = args.notes + (f" [{stopped}]" if stopped else "")
+    if blocked:
+        notes += " [hold failed (DR-30): no C1 takes]"
     meta = runs.build_metadata(
         experiment=args.experiment,
         when=when,
@@ -196,6 +223,7 @@ def main(argv: list[str] | None = None, pause: Callable[[int], None] = _operator
         n_avg=args.rounds,
         notes=notes.strip(),
         fake=instrument.is_fake,
+        hold=verdict.as_metadata(take=1) if verdict else None,
     )
     files = {"serial.log": "\n".join(line.format() for line in instrument.log) + "\n"}
     if done:
@@ -205,7 +233,40 @@ def main(argv: list[str] | None = None, pause: Callable[[int], None] = _operator
     if stopped:
         print(f"capture: {stopped}", file=sys.stderr)
         return 1
+    if blocked:
+        print("capture: the hold failed, so no C1 takes were measured (DR-30)", file=sys.stderr)
+        return 1
     return 0
+
+
+def _hold_rounds(kind: str, experiment: str, rounds: int | None) -> int | str | None:
+    """Hold length for this run, or why the arguments are refused (DR-30)."""
+    if kind != "meas":
+        return "--hold is for MEAS runs" if rounds is not None else None
+    if hold.is_blocking(experiment):
+        rounds = hold.HOLD_ROUNDS if rounds is None else rounds
+        if rounds < hold.HOLD_ROUNDS:
+            return f"{experiment} needs a hold of at least {hold.HOLD_ROUNDS} rounds (DR-30)"
+    if rounds is not None and rounds < hold.WINDOW_ROUNDS:
+        return f"--hold needs at least {hold.WINDOW_ROUNDS} rounds (DR-30)"
+    return rounds
+
+
+def _take_hold(
+    instrument: Instrument, rounds: int, experiment: str, version: protocol.Version
+) -> tuple[list[Measurement], hold.HoldResult | None, str | None]:
+    """The hold take at rest and its verdict; or why the Uno stopped (DR-30)."""
+    try:
+        measurement = instrument.meas(rounds, hold.REST_CODES)
+    except InstrumentError as err:
+        return [], None, f"stopped in the hold: {type(err).__name__}: {err}"
+    except KeyboardInterrupt:
+        return [], None, "stopped in the hold: interrupted by the operator"
+    layout = version.layout
+    codes = channels.wire_to_node([list(c) for c in measurement.rounds], layout)
+    verdict = hold.judge(codes, layout, blocking=hold.is_blocking(experiment))
+    print(verdict.summary(), file=sys.stdout if verdict.ok else sys.stderr)
+    return [measurement], verdict, None
 
 
 if __name__ == "__main__":
