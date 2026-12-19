@@ -1,0 +1,87 @@
+step,item,kind,label,ends,nets,length_mm,temporary,note
+7.1,L2.w1,wire,5V from E (two wires),J+ rail at 1 ; E A+ rail (5V),5v,,,5V from E (two wires)
+7.1,L2.w2,wire,5V from E (two wires),J+ rail at 2 ; E A+ rail (5V),5v,,,5V from E (two wires)
+7.1,L2.w3,wire,GND from E,J- rail at 1 ; E A- rail (GND),gnd,,,GND from E
+7.1,L2.w4,wire,join the GND rails (bridge any centre split too),J- rail at 63 ; A- rail at 63,gnd,36,,join the GND rails (bridge any centre split too)
+7.1,L2.c5,capacitor,"47-100 uF electrolytic, + on 5V",J+ rail at 4 ; J- rail at 4,5v ; gnd,,,
+7.1,L2.w6,wire,ref from L1,A+ rail at 1 ; L1 A+ rail (ref),ref,,,ref from L1
+7.2,L2.chip1,chip,"L2.chip1: MCP6002, notch at column 4 (pin 1 = e4)",e4 ; e5 ; e6 ; e7 ; f7 ; f6 ; f5 ; f4,h1bar ; L2.h1bar.minus ; ref ; gnd ; L2.h2bar.minus ; h2bar ; 5v,,,
+7.2,L2.w7,wire,VSS (pin 4) to GND,a7 ; A- rail at 7,gnd,5,,VSS (pin 4) to GND
+7.2,L2.w8,wire,VDD (pin 8) to 5V,j4 ; J+ rail at 4,5v,5,,VDD (pin 8) to 5V
+7.2,L2.c9,capacitor,"100 nF, pin 8 to GND (same node as pin 4)",i4 ; J- rail at 4,5v ; gnd,,,
+7.2,L2.chip2,chip,"L2.chip2: MCP6002, notch at column 10 (pin 1 = e10)",e10 ; e11 ; e12 ; e13 ; f13 ; f12 ; f11 ; f10,h3bar ; L2.h3bar.minus ; ref ; gnd ; L2.h4bar.minus ; h4bar ; 5v,,,
+7.2,L2.w10,wire,VSS (pin 4) to GND,a13 ; A- rail at 13,gnd,5,,VSS (pin 4) to GND
+7.2,L2.w11,wire,VDD (pin 8) to 5V,j10 ; J+ rail at 10,5v,5,,VDD (pin 8) to 5V
+7.2,L2.c12,capacitor,"100 nF, pin 8 to GND (same node as pin 4)",i10 ; J- rail at 10,5v ; gnd,,,
+7.2,L2.chip3,chip,"L2.chip3: MCP6002, notch at column 18 (pin 1 = e18)",e18 ; e19 ; e20 ; e21 ; f21 ; f20 ; f19 ; f18,y1 ; L2.y1.minus ; ref ; gnd ; L2.y2.minus ; y2 ; 5v,,,
+7.2,L2.w13,wire,VSS (pin 4) to GND,a21 ; A- rail at 21,gnd,5,,VSS (pin 4) to GND
+7.2,L2.w14,wire,VDD (pin 8) to 5V,j18 ; J+ rail at 18,5v,5,,VDD (pin 8) to 5V
+7.2,L2.c15,capacitor,"100 nF, pin 8 to GND (same node as pin 4)",i18 ; J- rail at 18,5v ; gnd,,,
+7.2,L2.chip4,chip,"L2.chip4: MCP6002, notch at column 29 (pin 1 = e29)",e29 ; e30 ; e31 ; e32 ; f32 ; f31 ; f30 ; f29,y3 ; L2.y3.minus ; ref ; gnd ; L2.spare ; 5v,,,
+7.2,L2.w16,wire,VSS (pin 4) to GND,a32 ; A- rail at 32,gnd,5,,VSS (pin 4) to GND
+7.2,L2.w17,wire,VDD (pin 8) to 5V,j29 ; J+ rail at 29,5v,5,,VDD (pin 8) to 5V
+7.2,L2.c18,capacitor,"100 nF, pin 8 to GND (same node as pin 4)",i29 ; J- rail at 29,5v ; gnd,,,
+7.2,L2.w19,wire,IN+ to ref: route past the chip's right end to the A+ rail,g32 ; A+ rail at 33,ref,30,,IN+ to ref: route past the chip's right end to the A+ rail
+7.2,L2.w20,wire,spare follower (DR-14): OUT (pin 7) to IN- (pin 6),g30 ; g31,L2.spare,3,,spare follower (DR-14): OUT (pin 7) to IN- (pin 6)
+7.2,L2.w33,wire,IN+ to ref,d20 ; A+ rail at 20,ref,15,,IN+ to ref
+7.2,L2.y1.rf,resistor,"L2.y1.rf [10k, 9969 ohm]",d18 ; d19,y1 ; L2.y1.minus,,,tape flag
+7.2,L2.lead40,lead,"y1 on E j42 (ADS #3 A0): borrowed for C1-L2, permanent from 7.5",c18 ; E j42 (ADS #3 A0),y1,,,"y1 on E j42 (ADS #3 A0): borrowed for C1-L2, permanent from 7.5"
+7.2,L2.w41,wire,IN+ to ref: route past the chip's right end to the A+ rail,g21 ; A+ rail at 22,ref,30,,IN+ to ref: route past the chip's right end to the A+ rail
+7.2,L2.y2.rf,resistor,"L2.y2.rf [10k, 9997 ohm]",g19 ; g20,y2 ; L2.y2.minus,,,tape flag
+7.2,L2.lead50,lead,"y2 on E j43 (ADS #3 A1): borrowed for C1-L2, permanent from 7.5",h19 ; E j43 (ADS #3 A1),y2,,,"y2 on E j43 (ADS #3 A1): borrowed for C1-L2, permanent from 7.5"
+7.2,L2.w51,wire,IN+ to ref,d31 ; A+ rail at 31,ref,15,,IN+ to ref
+7.2,L2.y3.rf,resistor,"L2.y3.rf [10k, 9954 ohm]",d29 ; d30,y3 ; L2.y3.minus,,,tape flag
+7.2,L2.lead58,lead,"y3 on E j44 (ADS #3 A2): borrowed for C1-L2, permanent from 7.5",c29 ; E j44 (ADS #3 A2),y3,,,"y3 on E j44 (ADS #3 A2): borrowed for C1-L2, permanent from 7.5"
+7.3,L2.w21,wire,IN+ to ref,d6 ; A+ rail at 6,ref,15,,IN+ to ref
+7.3,L2.h1bar.ra,resistor,"L2.h1bar.ra [10k, 10026 ohm]",e3 ; d5,h1 ; L2.h1bar.minus,,,tape flag
+7.3,L2.h1bar.rb,resistor,"L2.h1bar.rb [10k, 10025 ohm]",c5 ; d4,L2.h1bar.minus ; h1bar,,,tape flag
+7.3,L2.w22,wire,h1 from L1,d3 ; L1 h1 strip,h1,,,h1 from L1
+7.3,L2.lead23,lead,C5: h1bar,"c4 ; E j42/j43/j44 (ADS #3 A0-A2), borrowed from the jig",h1bar,,yes,"y channels on the bar lines, 3 at a time"
+7.3,L2.w24,wire,IN+ to ref: route past the chip's right end to the A+ rail,g7 ; A+ rail at 8,ref,30,,IN+ to ref: route past the chip's right end to the A+ rail
+7.3,L2.h2bar.ra,resistor,"L2.h2bar.ra [10k, 9931 ohm]",f8 ; g6,h2 ; L2.h2bar.minus,,,tape flag
+7.3,L2.h2bar.rb,resistor,"L2.h2bar.rb [10k, 9932 ohm]",h6 ; g5,L2.h2bar.minus ; h2bar,,,tape flag
+7.3,L2.w25,wire,h2 from L1,g8 ; L1 h2 strip,h2,,,h2 from L1
+7.3,L2.lead26,lead,C5: h2bar,"h5 ; E j42/j43/j44 (ADS #3 A0-A2), borrowed from the jig",h2bar,,yes,"y channels on the bar lines, 3 at a time"
+7.3,L2.w27,wire,IN+ to ref,d12 ; A+ rail at 12,ref,15,,IN+ to ref
+7.3,L2.h3bar.ra,resistor,"L2.h3bar.ra [10k, 10017 ohm]",e9 ; d11,h3 ; L2.h3bar.minus,,,tape flag
+7.3,L2.h3bar.rb,resistor,"L2.h3bar.rb [10k, 10015 ohm]",c11 ; d10,L2.h3bar.minus ; h3bar,,,tape flag
+7.3,L2.w28,wire,h3 from L1,d9 ; L1 h3 strip,h3,,,h3 from L1
+7.3,L2.lead29,lead,C5: h3bar,"c10 ; E j42/j43/j44 (ADS #3 A0-A2), borrowed from the jig",h3bar,,yes,"y channels on the bar lines, 3 at a time"
+7.3,L2.w30,wire,IN+ to ref: route past the chip's right end to the A+ rail,g13 ; A+ rail at 14,ref,30,,IN+ to ref: route past the chip's right end to the A+ rail
+7.3,L2.h4bar.ra,resistor,"L2.h4bar.ra [10k, 9987 ohm]",f14 ; g12,h4 ; L2.h4bar.minus,,,tape flag
+7.3,L2.h4bar.rb,resistor,"L2.h4bar.rb [10k, 9985 ohm]",h12 ; g11,L2.h4bar.minus ; h4bar,,,tape flag
+7.3,L2.w31,wire,h4 from L1,g14 ; L1 h4 strip,h4,,,h4 from L1
+7.3,L2.lead32,lead,C5: h4bar,"h11 ; E j42/j43/j44 (ADS #3 A0-A2), borrowed from the jig",h4bar,,yes,"y channels on the bar lines, 3 at a time"
+7.5,L2.w34,wire,link (-) strip to extension strip,c19 ; e22,L2.y1.minus,13,,link (-) strip to extension strip
+7.5,L2.lead35,lead,"DR-32 (-) node lead, one neuron at a time",b19 ; E e2 (ADS #4 A2),L2.y1.minus,,yes,
+7.5,L2.y1.bias,resistor,"L2.y1.bias [(10k+47k)||100k, 36306 ohm]",d22 ; d23,L2.y1.minus ; 5v,,,tape flag
+7.5,L2.w36,wire,bias port to 5v,e23 ; J+ rail at 23,5v,23,,bias port to 5v
+7.5,L2.y1.h1bar,resistor,"L2.y1.h1bar [4.7k+10k, 14700 ohm]",c22 ; c24,L2.y1.minus ; h1bar,,,tape flag
+7.5,L2.w37,wire,h1bar to its port,b4 ; e24,h1bar,58,,h1bar to its port
+7.5,L2.y1.h2bar,resistor,"L2.y1.h2bar [6.8k, 6800 ohm]",b22 ; b25,L2.y1.minus ; h2bar,,,tape flag
+7.5,L2.w38,wire,h2bar to its port,i5 ; e25,h2bar,66,,h2bar to its port
+7.5,L2.y1.h3,resistor,"L2.y1.h3 [10k||47k, 8246 ohm]",a22 ; a26,L2.y1.minus ; h3,,,tape flag
+7.5,L2.w39,wire,h3 to its port,c9 ; e26,h3,48,,h3 to its port
+7.5,L2.w42,wire,link (-) strip to extension strip,h20 ; f22,L2.y2.minus,10,,link (-) strip to extension strip
+7.5,L2.lead43,lead,"DR-32 (-) node lead, one neuron at a time",i20 ; E e2 (ADS #4 A2),L2.y2.minus,,yes,
+7.5,L2.y2.bias,resistor,"L2.y2.bias [(6.8k+20k)||220k, 23890 ohm]",g22 ; g23,L2.y2.minus ; gnd,,,tape flag
+7.5,L2.w44,wire,bias port to gnd,f23 ; J- rail at 23,gnd,13,,bias port to gnd
+7.5,L2.y2.h1,resistor,"L2.y2.h1 [10k||10k, 5000 ohm]",h22 ; h24,L2.y2.minus ; h1,,,tape flag
+7.5,L2.w45,wire,h1 to its port,c3 ; f24,h1,66,,h1 to its port
+7.5,L2.y2.h2,resistor,"L2.y2.h2 [10k||10k, 5000 ohm]",i22 ; i25,L2.y2.minus ; h2,,,tape flag
+7.5,L2.w46,wire,h2 to its port,h8 ; f25,h2,48,,h2 to its port
+7.5,L2.y2.h3bar,resistor,"L2.y2.h3bar [51k||100k, 33775 ohm]",j22 ; j26,L2.y2.minus ; h3bar,,,tape flag
+7.5,L2.w47,wire,h3bar to its port,b10 ; f26,h3bar,56,,h3bar to its port
+7.5,L2.w48,wire,"link (-) strip to the second extension strip (insulated, over the chip)",j20 ; f17,L2.y2.minus,18,,"link (-) strip to the second extension strip (insulated, over the chip)"
+7.5,L2.y2.h4bar,resistor,"L2.y2.h4bar [(10k+100k)||47k, 32930 ohm]",g17 ; g16,L2.y2.minus ; h4bar,,,tape flag
+7.5,L2.w49,wire,h4bar to its port,i11 ; f16,h4bar,20,,h4bar to its port
+7.5,L2.w52,wire,link (-) strip to extension strip,c30 ; e33,L2.y3.minus,13,,link (-) strip to extension strip
+7.5,L2.lead53,lead,"DR-32 (-) node lead, one neuron at a time",b30 ; E e2 (ADS #4 A2),L2.y3.minus,,yes,
+7.5,L2.y3.bias,resistor,"L2.y3.bias [6.8k+68k, 74800 ohm]",d33 ; d34,L2.y3.minus ; 5v,,,tape flag
+7.5,L2.w54,wire,bias port to 5v,e34 ; J+ rail at 34,5v,23,,bias port to 5v
+7.5,L2.y3.h1bar,resistor,"L2.y3.h1bar [150+3.3k+4.7k, 8150 ohm]",c33 ; c35,L2.y3.minus ; h1bar,,,tape flag
+7.5,L2.w55,wire,h1bar to its port,a4 ; e35,h1bar,89,,h1bar to its port
+7.5,L2.y3.h2bar,resistor,"L2.y3.h2bar [(6.8k+6.8k)||20k, 8095 ohm]",b33 ; b36,L2.y3.minus ; h2bar,,,tape flag
+7.5,L2.w56,wire,h2bar to its port,j5 ; e36,h2bar,97,,h2bar to its port
+7.5,L2.y3.h4,resistor,"L2.y3.h4 [10k||10k, 5000 ohm]",a33 ; a37,L2.y3.minus ; h4,,,tape flag
+7.5,L2.w57,wire,h4 to its port,h14 ; e37,h4,71,,h4 to its port
