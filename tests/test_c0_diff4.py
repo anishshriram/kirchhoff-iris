@@ -215,3 +215,18 @@ def test_compare_within_a_layout_only(tmp_path: Path, capsys: pytest.CaptureFixt
         c0_compare.compare(c0_compare.source(b), c0_compare.source(se3))
     assert c0.main(["compare", str(b), "--against", str(se3), "--out", str(tmp_path / "r")]) == 1
     assert "one ADC layout" in capsys.readouterr().err
+
+
+def test_ref_residual_over_1_mv_is_flagged_not_failed(tmp_path: Path) -> None:
+    """Owner, 2026-12-18: ref residuals stay reported-only, with a warning over 1 mV."""
+    meas, jig, plan = c0_analysis.load(write(QUIET, SMALL, tmp_path))
+    ref2 = DIFF4.index("ref_2")
+    for step, flagged in ((3, False), (12, True)):  # 0.375 mV or 1.5 mV per step
+        takes = list(meas.takes)
+        for i in range(1, plan.hold_take - 1, 2):
+            bumped = takes[i].copy()
+            bumped[:, ref2] += step * (i % 4)
+            takes[i] = bumped
+        result = c0_analysis.analyse(dataclasses.replace(meas, takes=tuple(takes)), jig, plan)
+        assert result.passed and result.residual_pass[ref2]
+        assert any(w.startswith("ref_2: residual") for w in result.warnings) is flagged
