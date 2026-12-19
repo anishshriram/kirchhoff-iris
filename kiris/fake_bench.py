@@ -20,7 +20,8 @@ import numpy as np
 from kiris import channels, circuit, paths, protocol, weights_file
 from kiris import positions as pos
 from kiris.convert import LSB_VOLTS, FloatArray
-from kiris.fake_neuron import BenchNeuron
+from kiris.fake_neuron import DIODE_DROP, BenchNeuron
+from kiris.network import HIDDEN_NAMES, Nodes
 
 BOARDS = frozenset({"IO", "L1", "L2", "JIG", "BENCH"})  # AGENTS.md hard rule 5
 N_DACS = len(protocol.DAC_MUX_CHANNELS)
@@ -29,6 +30,8 @@ JIG_CHIP = 2  # Q7: ADS #3 A0-A2 (top, mid, bottom)
 JIG_NAMES = ("y1", "y2", "y3")  # the node-order columns the jig shares (Q10, DR-29)
 DEFAULT_NEURON = BenchNeuron()  # frozen, so one shared default is safe
 Wiring = Literal["boards", "e1a", "c0", "bench"]
+# Columns an L1 probe can borrow: ADS #3 (y, before L2) and ADS #4 A2 (spare, DR-32).
+PROBE_COLUMNS = ("y1", "y2", "y3", "spare")
 
 
 @dataclass(frozen=True)
@@ -63,6 +66,9 @@ class FakeBench:
     dac_offset_volts: tuple[float, ...] = (0.0,) * N_DACS
     ripple: float = 0.0  # 60 Hz on the USB 5V, as a fraction; DAC outputs follow it (E0)
     ripple_hz: float = 60.0
+    # (column, node) leads on L1 nodes no fixed channel reads: "x1bar"-"x4bar" (C2,
+    # roadmap 6.5), "h2.minus" (DR-32) and "h2.out" (the op-amp output, C4).
+    probes: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         unknown = self.boards - BOARDS
@@ -85,6 +91,22 @@ class FakeBench:
             raise ValueError(f"chip_ground_volts needs {N_CHIPS} values")
         if self.adc == "diff4" and self.wiring == "e1a":
             raise ValueError("E1a wires x4 to ADS #1 A3, which DR-29 gives to ref")
+        self._check_probes()
+
+    def _check_probes(self) -> None:
+        if not self.probes:
+            return
+        if self.wiring != "boards" or "L1" not in self.boards or "L2" in self.boards:
+            raise ValueError("probes read L1 nodes: boards wiring, L1 present, L2 absent")
+        columns = [c for c, _ in self.probes]
+        if len(set(columns)) != len(columns) or not set(columns) <= set(PROBE_COLUMNS):
+            raise ValueError(f"probe columns must be distinct and from {PROBE_COLUMNS}")
+        if "JIG" in self.boards and set(columns) & set(JIG_NAMES):
+            raise ValueError("the jig holds ADS #3 A0-A2 (Q7)")
+        if self.adc != "diff4" and "spare" in columns:
+            raise ValueError("only diff4 has the spare column (DR-29)")
+        for _, node in self.probes:
+            probe_kind(node)
 
     @property
     def layout(self) -> channels.Layout:
@@ -114,6 +136,33 @@ def model(bench: FakeBench) -> tuple[tuple[pos.Position, ...], circuit.CircuitPa
         v_5v=bench.vcc,
     )
     return positions, params
+
+
+def probe_kind(node: str) -> tuple[str, int]:
+    """("xbar", input index) for "x3bar"; ("minus" or "out", neuron index) for "h2.minus"."""
+    for i, name in enumerate(pos.L1_INVERTERS):
+        if node == name:
+            return "xbar", i
+    hidden, _, part = node.partition(".")
+    if part in ("minus", "out") and hidden in HIDDEN_NAMES:
+        return part, HIDDEN_NAMES.index(hidden)
+    raise ValueError(f"unknown probe node {node!r}")
+
+
+def probe_volts(node: str, sim: Nodes, params: circuit.CircuitParams) -> float:
+    """A probed L1 node relative to ref, from the simulated nodes (one input row).
+
+    An ideal loop holds the (-) node at Vos whether D2 or D1 closes it (Q6); the output
+    sits a diode drop above h when on and below the (-) node when off (as kiris.fake_neuron).
+    """
+    kind, i = probe_kind(node)
+    if kind == "xbar":
+        return float(sim.xbar[0, i])
+    vos = params.vos[f"L1.{HIDDEN_NAMES[i]}"]
+    if kind == "minus":
+        return vos
+    h, z = float(sim.h[0, i]), float(sim.z[0, i])
+    return h + DIODE_DROP if z >= h else vos - DIODE_DROP
 
 
 def jig_volts(bench: FakeBench, dac: Callable[[int], float]) -> FloatArray:
@@ -161,6 +210,8 @@ def node_volts(
         values = [*sim.x[0], *sim.h[0], *sim.y[0]]
         nodes.update({n: float(v) + params.v_ref for n, v in zip(names[:11], values, strict=True)})
         nodes["ref"] = params.v_ref
+        for column, node in bench.probes:
+            nodes[column] = probe_volts(node, sim, params) + params.v_ref
     if "JIG" in bench.boards:
         nodes.update(zip(JIG_NAMES, jig_volts(bench, dac).tolist(), strict=True))
     return nodes
