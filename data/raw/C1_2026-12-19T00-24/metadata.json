@@ -1,0 +1,41 @@
+{
+  "run_id": "C1_2026-12-19T00-24",
+  "experiment": "C1",
+  "date": "2026-12-19T00:24:44-05:00",
+  "kiris_git": "0d89c5275a582971acdb0d2bec1e0102de067586",
+  "firmware_git": "5f78fe3430cc8b00e471ba0eb3165bd8146734d1",
+  "placement_version": "3693c05a636034883784b8306b254149fae94418d05519eb6383f6adfee8f851",
+  "calibration_version": "c629a58f1b11d95ef3bc08dbec750684685138d67ef29a36517e3ada06aba8c8",
+  "boards_present": [
+    "IO",
+    "JIG",
+    "BENCH"
+  ],
+  "power": "laptop battery",
+  "adc": {
+    "gain": "GAIN_ONE",
+    "sps": 128,
+    "n_avg": 200,
+    "mode": "diff4"
+  },
+  "settle_ms": 5,
+  "notes": "C1 with (-) node on ADS4 A0 (E e4 to D h16), after D 5V feed fix",
+  "firmware_ver": "VER kirchhoff_iris 5f78fe3430cc8b00e471ba0eb3165bd8146734d1 i2c_hz=100000 gain=1 sps=128 settle_ms=5 failsafe_ms=3000 order=0,1 dac_mux=0,1,4,5,6 adc=diff4",
+  "firmware_matches_repo": true,
+  "fake": false,
+  "hold": {
+    "take": 1,
+    "rounds": 200,
+    "window": 20,
+    "limit_mv": 0.5,
+    "pp_mv": {
+      "x1": 0.1125,
+      "x2": 0.075,
+      "x3": 0.0813,
+      "h1": 0.1563,
+      "h2": 0.15
+    },
+    "ok": true,
+    "blocking": true
+  }
+}

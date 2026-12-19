@@ -54,8 +54,10 @@ def test_plan_round_trip_and_old_plans() -> None:
     assert doc["adc"] == "diff4" and doc["channels"] == bench.DIFF4_NODES
     se3 = json.loads(SMALL.to_json())
     assert "adc" not in se3 and se3["channels"] == bench.CHANNELS  # as earlier runs wrote it
-    for old in sorted(paths.RAW_DIR.glob("BENCH_*/plan.json")):
-        assert bench.Plan.from_json(old.read_text()).adc == "se3", old
+    for found in sorted(paths.RAW_DIR.glob("BENCH_*/plan.json")):
+        written = json.loads(found.read_text())
+        # Plans written before DR-29 have no "adc" key and read as se3; later ones name theirs.
+        assert bench.Plan.from_json(found.read_text()).adc == written.get("adc", "se3"), found
     with pytest.raises(ValueError, match="channels"):
         bench.Plan.from_json(json.dumps({**doc, "channels": bench.CHANNELS}))
 
