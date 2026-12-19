@@ -2127,11 +2127,11 @@
       "clipped": false
     }
   ],
-  "slope": -1.0060596547105427,
+  "slope": -1.0063584634454135,
   "model_slope": -1.0062546352639568,
-  "slope_error_pct": -0.019376860148612174,
+  "slope_error_pct": 0.010318281061083567,
   "slope_ok": true,
-  "slope_from_margin_pct": -0.38923120611847883,
+  "slope_from_margin_pct": -0.3540933153433734,
   "off_from_margin_mv": -2.204437991195145,
   "off_level_mv": 5.303931647507515,
   "model_off_mv": 8.4502216657507,
@@ -2143,9 +2143,9 @@
     "from_mv": -33.09968877213226,
     "to_mv": 3.499786238945186
   },
-  "kink_mv": -30.42557016649474,
+  "kink_mv": -30.44488559030174,
   "model_kink_mv": -4.846622792884309,
-  "kink_diff_mv": -25.578947373610433,
+  "kink_diff_mv": -25.59826279741743,
   "kink_ok": false,
   "out_off_v": -0.47691032746213313,
   "out_off_ok": true,

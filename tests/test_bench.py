@@ -116,7 +116,9 @@ def test_fake_neuron_is_recovered(tmp_path: Path, swept: str) -> None:
 def test_model_finds_a_wrong_part(tmp_path: Path) -> None:
     """Rf 0.5% off in the circuit: the slope check fails and the kink is unchanged."""
     built = dataclasses.replace(BENCH, neuron=dataclasses.replace(NEURON, rf=NEURON.rf * 1.005))
-    folder = write(built, SMALL, tmp_path)
+    # DR-31: the corrected fit also carries the fake's ADC noise on the unswept inputs,
+    # so 40 rounds a point keep the slope's scatter (~0.03%) inside the 0.05% check.
+    folder = write(built, dataclasses.replace(SMALL, rounds=40), tmp_path)
     result = bench_analysis.analyse(*bench_analysis.load(folder), model_of(NEURON), IDENTITY, "id")
     assert result.slope_error_pct == pytest.approx(0.5, abs=0.05) and not result.slope_ok
     assert abs(result.kink_diff_mv or 99) < 1.0
@@ -284,7 +286,7 @@ def test_kink_outside_the_limit_fails(tmp_path: Path) -> None:
 def test_soft_knee_is_reported_and_kept_out_of_the_slope(tmp_path: Path) -> None:
     """DR-18: a rounded kink biases a fit that starts 30 mV above it, not one from 0.2 V."""
     soft = dataclasses.replace(BENCH, neuron=dataclasses.replace(NEURON, knee_v=0.020))
-    plan = bench.Plan(swept="x1", rounds=10)
+    plan = bench.Plan(swept="x1", rounds=40)  # DR-31: see test_model_finds_a_wrong_part
     result = bench_analysis.analyse(
         *bench_analysis.load(write(soft, plan, tmp_path)), model_of(NEURON), IDENTITY, "id"
     )
@@ -424,3 +426,40 @@ def test_model_uses_the_vos_in_force_for_the_run(tmp_path: Path) -> None:
     late = bench_model.load(IDENTITY, path, raw=tmp_path, run_id=new)
     assert early.vos_run == old and early.vos == pytest.approx(3e-3, abs=2e-4)
     assert late.vos_run == new and late.vos == pytest.approx(6e-3, abs=2e-4)
+
+
+def test_slope_fit_removes_drift_of_the_unswept_inputs() -> None:
+    """DR-31: ref drifting against the DACs moves the unswept inputs during the sweep."""
+    model = model_of(NEURON)
+    x1 = np.linspace(-0.9, -0.2, 15)
+    drift = np.linspace(0.0, -0.030, 15)  # x2 and x3 fall 30 mV against ref as x1 rises
+    pts = []
+    for a, d in zip(x1, drift, strict=True):
+        x = (float(a), 0.025 + float(d), 0.035 + float(d))
+        h = float(model.v_lin(np.array(x))[0])
+        pts.append(bench_analysis.Point(2000, "up", x, h, None, 0.0, 0.0, h, h, "on", False))
+    corrected = bench_analysis._slope_fit(pts, 0, model)
+    plain = bench_analysis._fit(pts, 0)
+    assert corrected is not None and plain is not None
+    assert corrected[0] == pytest.approx(model.slope(0), rel=1e-9)
+    assert abs(plain[0] / model.slope(0) - 1) > 0.03  # the old fit takes the drift as slope
+    assert bench_analysis._slope_fit(pts[:2], 0, model) is None
+
+
+def test_kink_line_removes_drift_of_the_unswept_inputs() -> None:
+    """DR-31: the kink's on line is corrected like the slope, then read at the mean inputs."""
+    model = model_of(NEURON)
+    x1 = np.linspace(-0.6, -0.1, 12)
+    drift = np.linspace(0.0, -0.030, 12)
+    on = []
+    for a, d in zip(x1, drift, strict=True):
+        x = (float(a), 0.025 + float(d), 0.035 + float(d))
+        h = float(model.v_lin(np.array(x))[0])
+        on.append(bench_analysis.Point(2000, "up", x, h, None, 0.0, 0.0, h, h, "on", False))
+    others = np.mean([p.x for p in on], axis=0)
+    kink = bench_analysis._kink(on, model.h_off, others, 0, model)
+    assert kink == pytest.approx(model.kink(0, others), abs=1e-9)
+    plain = bench_analysis._fit(on, 0)
+    assert plain is not None
+    assert abs((model.h_off - plain[1]) / plain[0] - model.kink(0, others)) > 0.005  # 5 mV off
+    assert bench_analysis._kink(on[:2], model.h_off, others, 0, model) is None

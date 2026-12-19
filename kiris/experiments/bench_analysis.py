@@ -9,11 +9,13 @@ residuals. Roadmap 5.2 checks:
 
 - slope: a line fit of h against the swept input over the points whose model V_lin
   is at least SLOPE_FIT_FROM_V above h_off (DR-18: away from the soft knee), within
-  SLOPE_LIMIT_PCT of -Rf / R from the jig;
+  SLOPE_LIMIT_PCT of -Rf / R from the jig. h is first corrected by the unswept
+  inputs' measured contribution (DR-31), so their drift against ref stays out of it;
 - off level: h - ref over the points whose model V_lin is at least OFF_FROM_V below
   h_off (DR-20: away from the knee), within OFF_LIMIT_MV of Vos (DR-12);
 - kink: where a line fitted to the on points meets the mean of every off point,
-  against the model's kink, within KINK_LIMIT_MV;
+  against the model's kink, within KINK_LIMIT_MV. The line is fitted to the same
+  corrected h as the slope and taken back to h at the unswept inputs' mean (DR-31);
 - op-amp output when off: OUT_OFF_V below ref, over the same points.
 
 The knee (owner, 2026-12-12: reported, not modelled) is the measured rounding of
@@ -98,6 +100,34 @@ def knee(pts: list[Point], h_off: float) -> Knee | None:
     while hi < len(ordered) - 1 and ordered[hi + 1].residual_mv > KNEE_THRESHOLD_MV:
         hi += 1
     return Knee(ordered[peak].residual_mv, d[peak], d[lo], d[hi])
+
+
+def _slope_fit(pts: list[Point], k: int, model: BenchModel) -> tuple[float, float] | None:
+    """DR-31: fit h + sum over unswept j of (Rf/R_j) x_j against the swept input.
+
+    The unswept inputs sit at rest but are measured (Q8); when ref drifts against the
+    DACs they move, and an uncorrected fit would put that drift into the slope.
+    """
+    if len(pts) < 3:
+        return None
+    unswept = [j for j in range(len(INPUTS)) if j != k]
+    h = [p.h - sum(model.slope(j) * p.x[j] for j in unswept) for p in pts]
+    slope, intercept = np.polyfit([p.x[k] for p in pts], h, 1)
+    return float(slope), float(intercept)
+
+
+def _kink(
+    on: list[Point], near_off: float, others: FloatArray, k: int, model: BenchModel
+) -> float | None:
+    """Where the corrected on line, back in h at `others`, meets the off level (DR-31).
+
+    DR-18 item 4: the kink is unchanged, so the line still starts at MARGIN_V.
+    """
+    line = _slope_fit(on, k, model)
+    if line is None:
+        return None
+    at_others = line[1] + sum(model.slope(j) * others[j] for j in range(len(INPUTS)) if j != k)
+    return float((near_off - at_others) / line[0])
 
 
 def _fit(pts: list[Point], k: int) -> tuple[float, float] | None:
@@ -207,9 +237,9 @@ def analyse(
     usable = [p for p in pts if not p.clipped]
     on = [p for p in usable if p.region == "on"]
     off = [p for p in usable if p.region == "off"]
-    line = _fit(on, k)  # from MARGIN_V: the on line the kink check uses
+    line = _slope_fit(on, k, model)  # from MARGIN_V, corrected (DR-31): the kink's on line
     far = [p for p in on if p.model_v_lin - model.h_off >= SLOPE_FIT_FROM_V]
-    fit = _fit(far, k)
+    fit = _slope_fit(far, k, model)
     if fit is None:
         warnings.append(f"only {len(far)} points {SLOPE_FIT_FROM_V} V above the kink: no slope")
     slope = None if fit is None else fit[0]
@@ -222,10 +252,7 @@ def analyse(
     out_off = float(np.mean(outs)) if outs else None
     others = np.mean([p.x for p in pts], axis=0) if pts else np.zeros(3)
     model_kink = model.kink(k, others)
-    kink = None
-    if line is not None and near_off is not None:
-        # DR-18 item 4: the kink is unchanged, so it still meets the off level from MARGIN_V
-        kink = (near_off - line[1]) / line[0]
+    kink = None if near_off is None else _kink(on, near_off, others, k, model)
     residuals = np.array([p.residual_mv for p in usable])
     on_off = np.array([p.residual_mv for p in on + off])
     model_slope = model.slope(k)
