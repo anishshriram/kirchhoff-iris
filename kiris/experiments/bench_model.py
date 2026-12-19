@@ -24,7 +24,7 @@ import numpy as np
 
 from kiris import calibration, circuit, paths, runs
 from kiris.convert import Calibration, FloatArray, jig_ratio, node_minus_ref
-from kiris.experiments.bench import INPUTS
+from kiris.experiments.bench import INPUTS, Plan
 from kiris.rawdata import load_jig_run, load_meas_run
 
 BENCH_FILE = paths.DATA_DIR / "build" / "bench.json"
@@ -117,6 +117,61 @@ def vos_from_run(folder: Path, node: str, calibration: Calibration) -> float:
     return float(np.mean(rel[node]))
 
 
+MINUS_SOURCE = "minus"  # DR-32: Vos read at the (-) input during each sweep
+MINUS_ON_FROM_V = 0.2  # DR-32, DR-18: on-side takes with h - ref at least this high
+
+
+def minus_vos(h: FloatArray, minus: FloatArray) -> float:
+    """DR-32: Vos (V) as the mean (-) node minus ref over the on-side takes.
+
+    `h` and `minus` are per-take means (V from ref). Only takes with h at least
+    MINUS_ON_FROM_V above ref count: there D2 conducts and the loop holds the virtual
+    ground, away from the knee (DR-18 points).
+    """
+    on = np.asarray(h) >= MINUS_ON_FROM_V
+    if not on.any():
+        raise BenchModelError(f"no take with h at least {MINUS_ON_FROM_V} V above ref (DR-32)")
+    return float(np.mean(np.asarray(minus)[on]))
+
+
+def vos_from_sweep(folder: Path, node: str, calibration: Calibration) -> float:
+    """Vos (V) from a BENCH sweep whose `node` column reads the (-) input (DR-32)."""
+    run = load_meas_run(folder, frozenset({"se3", "diff4"}))
+    if run.meta["experiment"] != "BENCH":
+        raise BenchModelError(f"{folder.name} is not a BENCH sweep (DR-32)")
+    if calibration.adc != run.layout.name:
+        raise BenchModelError(
+            f"{folder.name} is {run.layout.name}; its C0 file is {calibration.adc} (DR-29)"
+        )
+    plan = Plan.from_json((folder / "plan.json").read_text())
+    h_col = plan.nodes["h"]
+    h_means, minus_means = [], []
+    for point in range(len(plan.sequence)):
+        take = plan.fitted_take(point)
+        if take > len(run.takes):
+            break
+        rel = node_minus_ref(run.takes[take - 1], run.layout, calibration)
+        if node not in rel:
+            raise BenchModelError(f"{folder.name}: no {node} column in {run.layout.name}")
+        h_means.append(float(np.mean(rel[h_col])))
+        minus_means.append(float(np.mean(rel[node])))
+    return minus_vos(np.array(h_means), np.array(minus_means))
+
+
+def vos_run_for(run_id: str | None = None, path: Path = BENCH_FILE) -> tuple[str, str, str]:
+    """(run, node, source) that gives the model's Vos for `run_id` (newest when None).
+
+    A follower entry names its C1 run. A DR-32 entry ("source": "minus") is in force
+    from its run's time, and each BENCH sweep from then on gives its own Vos.
+    """
+    entry = vos_for_run(run_id, path)
+    source = entry.get("source", "follower")
+    run = entry["run"]
+    if source == MINUS_SOURCE and run_id is not None and run_id.startswith("BENCH_"):
+        run = run_id
+    return run, entry.get("node", "h1"), source
+
+
 def _vos_listed(doc: Mapping[str, object]) -> list[dict[str, str]]:
     raw_entries = doc.get("vos") or []
     listed = raw_entries if isinstance(raw_entries, list) else [raw_entries]
@@ -177,17 +232,16 @@ def load(
             raise BenchModelError(f"{pid}: run {folder.name} is not in {raw}")
         return part_from_run(pid, folder)
 
-    vos_doc = vos_for_run(run_id, path)
-    vos_folder = raw / str(vos_doc.get("run", ""))
-    if not vos_doc.get("run") or not vos_folder.is_dir():
-        raise BenchModelError(f"bench.json vos run {vos_doc.get('run')} is not in {raw}")
+    vos_name, node, source = vos_run_for(run_id, path)
+    vos_folder = raw / vos_name
+    if not vos_folder.is_dir():
+        raise BenchModelError(f"bench.json vos run {vos_name} is not in {raw}")
     w1, w2, w3 = (part(pid) for pid in WEIGHT_IDS)
-    return BenchModel(
-        rf=part(RF_ID),
-        weights=(w1, w2, w3),
-        vos=vos_from_run(vos_folder, str(vos_doc.get("node", "h1")), calibration),
-        vos_run=vos_folder.name,
-    )
+    if source == MINUS_SOURCE:
+        vos = vos_from_sweep(vos_folder, node, calibration)
+    else:
+        vos = vos_from_run(vos_folder, node, calibration)
+    return BenchModel(rf=part(RF_ID), weights=(w1, w2, w3), vos=vos, vos_run=vos_folder.name)
 
 
 _RUN_TIME = re.compile(r"(?P<t>\d{4}-\d\d-\d\dT\d\d-\d\d)(?:-(?P<n>\d+))?$")
@@ -247,11 +301,12 @@ def pin_for_run(
 def model_calibration(
     path: Path = BENCH_FILE, directory: Path = calibration.C0_DIR, run_id: str | None = None
 ) -> Path:
-    """The C0 file for the model's Vos: pinned when that C1 run was taken (DR-26).
+    """The C0 file for the model's Vos: pinned when its run was taken (DR-26).
 
-    The Vos run is the one in force for `run_id` (the newest when None).
+    The Vos run is the one in force for `run_id` (the newest when None); under DR-32
+    it is the sweep itself, so the sweep and its Vos share one C0 file.
     """
-    vos_run = vos_for_run(run_id, path)["run"]
+    vos_run = vos_run_for(run_id, path)[0]
     found = pin_for_run(vos_run, path, directory)
     assert found is not None  # before=False always returns a pin
     return found
