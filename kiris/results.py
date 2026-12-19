@@ -1,8 +1,9 @@
 """`make results`: regenerate every result from `data/raw/` (Q15).
 
-Each run folder is dispatched on its metadata's experiment: E0, E1a, C0 and BENCH so
-far; later experiments add their analysis here. Pack runs are analysed together as one
-selection, keeping the fixed bags (results/pack; placement.csv only changes through `pack select
+Each run folder is dispatched on its metadata's experiment: E0, E1a, C0, BENCH, and
+the L1 sweeps C2 and C4 (kiris.experiments.l1_report) so far; later experiments add
+their analysis here. Pack runs are analysed together as one selection, keeping the
+fixed bags (results/pack; placement.csv only changes through `pack select
 --write-placement`). Parts and C1 runs are inputs to the BENCH model
 (data/build/bench.json) and are listed, not analysed on their own. Fake runs never
 reach data/raw/ (kiris.runs), so everything found is real data.
@@ -18,6 +19,7 @@ from kiris.experiments import (
     c0_report,
     e0,
     e1a_report,
+    l1_report,
     pack,
     pack_bags,
     pack_report,
@@ -49,6 +51,9 @@ def main(raw: Path = paths.RAW_DIR, out: Path = paths.RESULTS_DIR) -> int:
                 continue
             if experiment == "BENCH":
                 print(bench_report.report(bench_report.run(folder, out / "BENCH")))
+                continue
+            if experiment in ("C2", "C4"):
+                print(l1_report.run(folder, str(experiment), out))
                 continue
             if experiment == "Pack":
                 pack_runs.append(folder)

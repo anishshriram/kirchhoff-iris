@@ -27,9 +27,10 @@ A reading at the top of the ADC range (code 32767, 4.096 V) is clipped: listed,
 never fitted.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Protocol
 
 import numpy as np
 
@@ -76,6 +77,20 @@ class Point:
         return (self.h - self.model_h) * 1e3
 
 
+class Residual(Protocol):
+    """A point the knee search can use: its model V_lin and its residual."""
+
+    @property
+    def model_v_lin(self) -> float:
+        """Model V_lin (V from ref)."""
+        ...
+
+    @property
+    def residual_mv(self) -> float:
+        """Measured minus model h, in mV."""
+        ...
+
+
 @dataclass(frozen=True)
 class Knee:
     """The measured rounding of the kink, in mV (V_lin - h_off positions from the model)."""
@@ -86,7 +101,7 @@ class Knee:
     to_mv: float
 
 
-def knee(pts: list[Point], h_off: float) -> Knee | None:
+def knee(pts: Sequence[Residual], h_off: float) -> Knee | None:
     """Largest residual near the kink, and the run of points around it above threshold."""
     ordered = sorted(pts, key=lambda p: p.model_v_lin)
     d = [(p.model_v_lin - h_off) * 1e3 for p in ordered]
