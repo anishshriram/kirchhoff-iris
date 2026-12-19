@@ -115,6 +115,29 @@ def ref_volts(
     return result
 
 
+def node_minus_ref(
+    codes: npt.ArrayLike, layout: channels.Layout, calibration: Calibration | None = None
+) -> dict[str, FloatArray]:
+    """Every node minus ref (V) by name, calibrated, for codes (..., width) in node order.
+
+    se3: each channel minus the ref channel (Q3). diff4: each differential channel as
+    read (DR-29), spare included. The key "ref" holds ref's absolute level: the ref
+    channel (se3) or ADS #3's single-ended A3 (diff4), the scale C0 anchors to.
+    """
+    cal = calibration or identity(layout)
+    if cal.adc != layout.name:
+        raise ValueError(f"a {cal.adc} calibration can't convert {layout.name} codes (DR-29)")
+    volts = calibrated_volts(codes, cal)
+    anchor = layout.index("ref" if layout.name == "se3" else "ref_3")
+    ref = volts[..., anchor]
+    out: dict[str, FloatArray] = {"ref": ref}
+    for k, name in enumerate(layout.names):
+        if name.startswith("ref"):
+            continue
+        out[name] = volts[..., k] - ref if layout.name == "se3" else volts[..., k]
+    return out
+
+
 def jig_ratio(codes: npt.ArrayLike) -> FloatArray:
     """R_test / R_gold for jig rounds (..., 3) of top, mid, bottom codes (Q7)."""
     c = np.asarray(codes, dtype=np.float64)

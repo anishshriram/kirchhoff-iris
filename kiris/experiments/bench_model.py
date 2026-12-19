@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from kiris import calibration, circuit, paths, runs
-from kiris.convert import CHANNEL_NAMES, Calibration, FloatArray, calibrated_volts, jig_ratio
+from kiris.convert import Calibration, FloatArray, jig_ratio, node_minus_ref
 from kiris.experiments.bench import INPUTS
 from kiris.rawdata import load_jig_run, load_meas_run
 
@@ -98,13 +98,22 @@ def part_from_run(position: str, folder: Path) -> Part:
 
 
 def vos_from_run(folder: Path, node: str, calibration: Calibration) -> float:
-    """Vos (V) of the op-amp whose follower output is `node`: mean(node - ref), C0 applied."""
-    run = load_meas_run(folder)
+    """Vos (V) of the op-amp whose follower output is `node`: mean(node - ref), C0 applied.
+
+    `node` is a column of the run's layout (se3 or diff4, DR-29); `calibration` must
+    be of the same layout.
+    """
+    run = load_meas_run(folder, frozenset({"se3", "diff4"}))
     if run.meta["experiment"] != VOS_EXPERIMENT:
         raise BenchModelError(f"{folder.name} is not a {VOS_EXPERIMENT} run")
-    volts = calibrated_volts(np.concatenate(run.takes), calibration)
-    i, ref = CHANNEL_NAMES.index(node), CHANNEL_NAMES.index("ref")
-    return float(np.mean(volts[:, i] - volts[:, ref]))
+    if calibration.adc != run.layout.name:
+        raise BenchModelError(
+            f"{folder.name} is {run.layout.name}; its C0 file is {calibration.adc} (DR-29)"
+        )
+    rel = node_minus_ref(np.concatenate(run.takes), run.layout, calibration)
+    if node not in rel:
+        raise BenchModelError(f"{folder.name}: no {node} column in the {run.layout.name} layout")
+    return float(np.mean(rel[node]))
 
 
 def _vos_listed(doc: Mapping[str, object]) -> list[dict[str, str]]:

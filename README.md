@@ -73,6 +73,8 @@ python -m kiris.experiments.ads_check --before data/raw/<run> --swapped data/raw
 python -m kiris.experiments.bench run --input x1 --power "laptop battery"  # sweep the test neuron
 ```
 
+The BENCH sweep, C1 Vos runs and `ads_check` read both layouts. With the four-chip layout the test neuron is wired x1–x3 to ADS #1 A0–A2, h to ADS #2 A0, the op-amp output to ADS #2 A1 and the ref divider to ADS #4 A2, with ref on every A3. A real run needs a C0 pin of its own layout. E1a still needs the single-ended firmware, because it reads x4 on ADS #1 A3.
+
 The pack selector reads complete `Pack_*` jig runs from `data/raw/`, writes `results/pack/summary.json` and `bags.csv`, and reports excluded parts and the largest pair mismatch. It refuses incomplete runs, a mismatch over 0.05%, or an attempt to replace existing placement values. The test-neuron sweep is compared with a model built from measured parts: `data/build/bench.json` names the jig run of each part and the run that measured the op-amp offset.
 
 ## Results

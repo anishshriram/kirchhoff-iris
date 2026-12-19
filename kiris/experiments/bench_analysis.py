@@ -1,6 +1,7 @@
 """BENCH sweep analysis: the measured neuron against the model (roadmap 5.2).
 
-Every fitted take is averaged after C0 (Q11) and taken relative to ref (Q3). The
+Every fitted take is averaged after C0 (Q11) and taken relative to ref (Q3): by
+subtracting the ref channel (se3), or as read differentially (diff4, DR-29). The
 model (kiris.experiments.bench_model) is driven by the measured inputs, so nothing
 is fitted to the sweep (Q11). Points whose model V_lin is more than MARGIN_V from
 h_off are "on" or "off"; those in between are near the kink and only enter the
@@ -31,10 +32,10 @@ from pathlib import Path
 import numpy as np
 
 from kiris import runs
-from kiris.convert import Calibration, FloatArray, calibrated_volts
-from kiris.experiments.bench import CHANNELS, INPUTS, Plan
+from kiris.convert import Calibration, FloatArray, node_minus_ref
+from kiris.experiments.bench import INPUTS, Plan
 from kiris.experiments.bench_model import BenchModel
-from kiris.rawdata import IncompleteRunError, MeasRun, load_meas_run, read_metadata
+from kiris.rawdata import IncompleteRunError, MeasRun, RawDataError, load_meas_run, read_metadata
 
 MARGIN_V = 0.030  # on/off: model V_lin this far from h_off (the real knee is soft)
 SLOPE_LIMIT_PCT = 0.2  # roadmap 5.2
@@ -153,8 +154,8 @@ def _region(v_lin: float, h_off: float) -> str:
 
 def points(run: MeasRun, plan: Plan, model: BenchModel, cal: Calibration) -> list[Point]:
     """Every fitted take as a Point (C0 applied, relative to ref)."""
-    xs = [CHANNELS[k] for k in INPUTS]
-    ref = CHANNELS["ref"]
+    col = plan.nodes
+    index = run.layout.index
     n_up = len(plan.codes)
     found: list[Point] = []
     for i, code in enumerate(plan.sequence):
@@ -162,21 +163,21 @@ def points(run: MeasRun, plan: Plan, model: BenchModel, cal: Calibration) -> lis
         if take > len(run.takes):
             break
         codes = run.takes[take - 1]
-        rel = calibrated_volts(codes, cal)
-        rel = rel - rel[:, ref : ref + 1]
-        clipped = bool((codes[:, [*xs, CHANNELS["h"]]] >= CLIP_CODE).any())
-        out_clipped = bool((codes[:, CHANNELS["out"]] >= CLIP_CODE).any())
-        x = rel[:, xs].mean(axis=0)
+        rel = node_minus_ref(codes, run.layout, cal)
+        watched = [index(col[k]) for k in (*INPUTS, "h")]
+        clipped = bool((codes[:, watched] >= CLIP_CODE).any())
+        out_clipped = bool((codes[:, index(col["out"])] >= CLIP_CODE).any())
+        x = np.array([rel[col[k]].mean() for k in INPUTS])
         v_lin = float(model.v_lin(x)[0])
         found.append(
             Point(
                 code=code,
                 direction="up" if i < n_up else "down",
                 x=(float(x[0]), float(x[1]), float(x[2])),
-                h=float(rel[:, CHANNELS["h"]].mean()),
-                out=None if out_clipped else float(rel[:, CHANNELS["out"]].mean()),
-                div=float(rel[:, CHANNELS["div"]].mean()),
-                h_sd_mv=float(rel[:, CHANNELS["h"]].std(ddof=1) * 1e3),
+                h=float(rel[col["h"]].mean()),
+                out=None if out_clipped else float(rel[col["out"]].mean()),
+                div=float(rel[col["div"]].mean()),
+                h_sd_mv=float(rel[col["h"]].std(ddof=1) * 1e3),
                 model_h=float(model.h(x)[0]),
                 model_v_lin=v_lin,
                 region=_region(v_lin, model.h_off),
@@ -236,10 +237,9 @@ def analyse(
 
     if len(pts) < len(plan.sequence):
         warnings.append(f"{len(pts)} of {len(plan.sequence)} points measured")
-    hold = calibrated_volts(run.takes[0], cal)
-    hold_rel = hold - hold[:, CHANNELS["ref"] : CHANNELS["ref"] + 1]
-    hold_sd = {name: float(hold_rel[:, CHANNELS[name]].std(ddof=1) * 1e3) for name in NODES}
-    hold_sd["ref"] = float(hold[:, CHANNELS["ref"]].std(ddof=1) * 1e3)
+    hold = node_minus_ref(run.takes[0], run.layout, cal)
+    hold_sd = {name: float(hold[plan.nodes[name]].std(ddof=1) * 1e3) for name in NODES}
+    hold_sd["ref"] = float(hold["ref"].std(ddof=1) * 1e3)
     return BenchResult(
         run_id=run.folder.name,
         swept=plan.swept,
@@ -288,4 +288,8 @@ def load(folder: Path) -> tuple[MeasRun, Plan]:
     meta = read_metadata(folder)
     if runs.stopped_early(meta) and not (folder / "meas.csv").is_file():
         raise IncompleteRunError(f"{folder.name}: stopped before any take")
-    return load_meas_run(folder), Plan.from_json((folder / "plan.json").read_text())
+    run = load_meas_run(folder, frozenset({"se3", "diff4"}))
+    plan = Plan.from_json((folder / "plan.json").read_text())
+    if plan.adc != run.layout.name:
+        raise RawDataError(f"{folder.name}: plan.json is {plan.adc}, the run is {run.layout.name}")
+    return run, plan

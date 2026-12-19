@@ -48,6 +48,8 @@ from kiris.rawdata import (
 )
 
 RESIDUAL_LIMIT_MV = 0.25
+# Owner, 2026-12-18: diff4's single-ended refs are reported, never failed; flag any over this.
+UNGATED_FLAG_MV = 1.0
 CHIPS = c0_layout.SE3.chips  # Q10: ADS #1, #2, #3 (se3)
 GAIN_SANITY = (0.98, 1.02)  # outside this, the channel is probably not on the harness
 CLIP = (-32768, 32767)
@@ -132,6 +134,11 @@ def analyse(
     # Channels outside `gated` (diff4's single-ended refs) are reported, never failed.
     gated = zip(max_res, geo.gated, strict=True)
     residual_pass = [bool(v <= RESIDUAL_LIMIT_MV or not g) for v, g in gated]
+    for k in np.flatnonzero(~np.array(geo.gated) & (max_res > UNGATED_FLAG_MV)):
+        warnings.append(
+            f"{names[k]}: residual {max_res[k]:.2f} mV over {UNGATED_FLAG_MV:g} mV "
+            "(reported only; ref level wandered between points)"
+        )
     chip_pass = between <= CHIP_GAIN_LIMIT_PCT
     steady = geo.stability(gain, chip)
     rule = chip_rule(chip, reference, pinned, accept_pin_shift, accept_chip_shift, np.array(steady))
