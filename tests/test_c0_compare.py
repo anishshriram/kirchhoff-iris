@@ -4,12 +4,14 @@ import json
 from pathlib import Path
 
 import pytest
+from test_c0 import write
 
 from kiris import calibration, paths
 from kiris.convert import CHANNEL_NAMES
 from kiris.experiments import c0, c0_compare
 from kiris.experiments.bench_model import BENCH_FILE, pinned_calibration
 from kiris.experiments.c0_compare import Cal, compare
+from kiris.fake_firmware import FakeBench
 
 N = len(CHANNEL_NAMES)
 FLAT = Cal("old", (1.0,) * N, (0.0,) * N, passed=True)
@@ -87,8 +89,8 @@ def test_compare_command_writes_results_and_no_calibration(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     raw, out = tmp_path / "raw", tmp_path / "results"
-    assert c0.main(["run", "--out", str(raw)]) == 0
-    (folder,) = raw.iterdir()
+    # The pin is a 3-chip (se3) file, so the new run must be se3 too (DR-29).
+    folder = write(FakeBench(wiring="c0", noise_counts=0.3), c0.Plan(rounds=50), raw)
     bench_before = BENCH_FILE.read_text()
     files_before = calibration.c0_files()
     code = c0.main(["compare", str(folder), "--out", str(out)])
@@ -130,3 +132,15 @@ def test_the_rewire_moved_ads1_and_ads2_offsets() -> None:
     assert result.chip_offset_moved == ["ADS #1", "ADS #2"]
     assert all(-3.5 < v < -2.5 for v in result.chip_offset_change_mv[:2])  # correction down
     assert abs(result.chip_offset_change_mv[2]) < 1.0
+
+
+def test_compare_refuses_a_diff4_run_against_the_se3_pin(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`c0 run` on the fake answers like the repo's diff4 firmware (DR-29)."""
+    raw = tmp_path / "raw"
+    assert c0.main(["run", "--out", str(raw)]) == 0
+    (folder,) = raw.iterdir()
+    assert json.loads((folder / "metadata.json").read_text())["adc"]["mode"] == "diff4"
+    assert c0.main(["compare", str(folder), "--out", str(tmp_path / "results")]) == 1
+    assert "one ADC layout" in capsys.readouterr().err

@@ -107,6 +107,10 @@ def test_diff4_codes_are_node_minus_ref() -> None:
     se3 = np.full((1, 12), 20_000)
     assert ref_volts(se3, channels.SE3).shape == (1, 1)
     assert np.allclose(network_units(se3, channels.SE3), 0.0)
-    shifted = Calibration(IDENTITY.gain, (1e-3,) * 12)
-    with pytest.raises(ValueError, match="no C0 calibration"):
-        network_units(codes, channels.DIFF4, shifted)
+    with pytest.raises(ValueError, match="se3 calibration can't convert diff4"):
+        network_units(codes, channels.DIFF4, IDENTITY)
+    # A diff4 calibration applies per channel, in node order (DR-29 C0).
+    shifted = Calibration((1.0,) * 16, (1e-3,) * 16, "diff4")
+    assert np.allclose(network_units(codes, channels.DIFF4, shifted), nodes + 1e-3)
+    with pytest.raises(ValueError, match="16 gains"):
+        Calibration((1.0,) * 12, (0.0,) * 12, "diff4")

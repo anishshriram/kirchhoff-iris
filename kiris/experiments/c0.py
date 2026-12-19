@@ -1,7 +1,15 @@
-"""C0: calibrate all 12 ADS channels against ADS #3 A3 (Q11, roadmap 3.6).
+"""C0: calibrate every ADS channel against ADS #3 (Q11, roadmap 3.6, DR-29).
 
-Harness (Q11): all 12 ADS inputs tied to one node driven by the spare DAC (mux
-ch 6, DR-11), nothing else on any ADS input. One run, in this order:
+Harness, by the firmware's ADC layout (VER):
+- se3 (Q11): all 12 ADS inputs tied to one node driven by the spare DAC (mux ch 6,
+  DR-11), nothing else on any ADS input. Channels are fitted onto ADS #3 A3.
+- diff4 (DR-29 C0 redesign): the 12 signal inputs (A0-A2 of all four chips) on the
+  spare DAC; all four A3 inputs on the ref node (the BENCH ref buffer on D until
+  L1's exists). The differential channels are fitted onto ADS #3 A0-A3 and the
+  single-ended refs onto ADS #3 A3 (offset only). The DAC levels 1.0-4.0 V put
+  -1.5 to +1.5 V across the differential inputs.
+
+One run, in this order:
 
 1. 9 levels from 1.0 to 4.0 V, up and then back down (owner, 2026-12-11: 18
    points, a drift and hysteresis check). At each point a SETTLE_ROUNDS settle
@@ -27,7 +35,7 @@ import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from kiris import config, paths, runs
+from kiris import channels, config, paths, runs
 from kiris.capture import FAKE_RUNS_DIR, csv_text
 from kiris.clock import local_now
 from kiris.fake_firmware import FakeBench
@@ -41,6 +49,10 @@ ROUNDS = 850  # owner, 2026-12-17: 2x hold-derived mean-noise margin under 0.25 
 HOLD_CODE = 2048
 HOLD_ROUNDS = 200
 EXPERIMENT = "C0"
+HARNESS = {
+    "se3": "all 12 ADS inputs on the spare DAC (ch 6)",
+    "diff4": "A0-A2 of all four ADS on the spare DAC (ch 6); all four A3 on the ref node",
+}
 
 
 @dataclass(frozen=True)
@@ -63,14 +75,14 @@ class Plan:
         """meas.csv: a settle and a fitted take per point, then the hold (1-based)."""
         return 2 * len(self.sequence) + 1
 
-    def to_json(self) -> str:
+    def to_json(self, layout: channels.Layout = channels.SE3) -> str:
         """plan.json text."""
         doc = {
             **asdict(self),
             "sequence": list(self.sequence),
             "meas_takes": "settle, fit for each point in sequence; then the MEAS hold",
             "jig_takes": "the JIG hold",
-            "harness": "all 12 ADS inputs on the spare DAC (ch 6)",
+            "harness": HARNESS[layout.name],
         }
         return json.dumps(doc, indent=2) + "\n"
 
@@ -109,13 +121,14 @@ def acquire(
 def run_files(
     instrument: Instrument, plan: Plan, meas: list[Measurement], jig: list[Measurement]
 ) -> dict[str, str]:
-    """The run folder's files besides metadata.json."""
+    """The run folder's files besides metadata.json; the layout follows the rounds' width."""
+    layout = channels.WIDTHS[len(meas[0].rounds[0])] if meas else channels.SE3
     files = {
         "serial.log": "\n".join(line.format() for line in instrument.log) + "\n",
-        "plan.json": plan.to_json(),
+        "plan.json": plan.to_json(layout),
     }
     if meas:
-        files["meas.csv"] = csv_text(meas)
+        files["meas.csv"] = csv_text(meas, layout)
     if jig:
         files["jig.csv"] = csv_text(jig)
     return files
@@ -133,12 +146,11 @@ def take_run(args: argparse.Namespace) -> int:
         return 2
     when = local_now()
     plan = Plan()
-    instrument = open_instrument(port, FakeBench(wiring="c0", ripple=3e-4, ripple_hz=91.65))
+    # The fake answers like the repo's firmware (DR-29); a real Uno says its layout in VER.
+    fake = FakeBench(wiring="c0", adc="diff4", ripple=3e-4, ripple_hz=91.65)
+    instrument = open_instrument(port, fake)
     try:
         version = instrument.version()
-        if (refused := runs.se3_only(version, "c0")) is not None:
-            print(refused, file=sys.stderr)
-            return 2
         meas, jig, stopped = acquire(instrument, plan)
     finally:
         instrument.close()

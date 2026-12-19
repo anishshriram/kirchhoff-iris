@@ -1,7 +1,9 @@
 """C0 outputs: results/C0/<run_id>/ (summary, figure), the console report, and `c0 fit`.
 
-The DR-17 chip rule compares each run with the previous complete C0 run in the same
-folder (`reference_for`). `make results` regenerates results/C0 from the raw run and
+The DR-17 chip rule compares each run with the previous complete C0 run of the same
+ADC layout in the same folder (`reference_for`), and with the pin in force before it
+when that pin is of the same layout (`pinned_for`; DR-29: a 3-chip pin can't judge a
+4-chip run). `make results` regenerates results/C0 from the raw run and
 checks that an existing calibration file still matches a fresh fit; it never writes or
 rewrites one.
 `python -m kiris.experiments.c0 fit RUN` writes data/calibration/C0/<run_id>.json
@@ -19,9 +21,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from kiris import calibration, paths, runs
+from kiris import calibration, channels, paths, runs
 from kiris.clock import local_now
-from kiris.convert import CHANNEL_NAMES
 from kiris.experiments.c0_analysis import (
     RESIDUAL_LIMIT_MV,
     C0Result,
@@ -30,32 +31,35 @@ from kiris.experiments.c0_analysis import (
     load,
 )
 from kiris.experiments.c0_rule import CHIP_GAIN_LIMIT_PCT
-from kiris.rawdata import RawDataError, read_metadata
+from kiris.rawdata import RawDataError, read_metadata, run_layout
 
 RESULTS_C0 = paths.RESULTS_DIR / "C0"
 MATCH_TOLERANCE = 1e-9
 
 
 def plot(result: C0Result, path: Path) -> None:
-    """Residual per channel against A3 volts, and the gains by chip."""
+    """Residual per channel against the anchor's volts, and the gains by chip."""
     fig, (res_ax, gain_ax) = plt.subplots(2, 1, figsize=(8, 7))
     ref = np.array(result.ref_volts)
     residual = np.array(result.residual_mv)
     n = len(ref) // 2
-    for k, name in enumerate(CHANNEL_NAMES):
+    names = result.channels
+    for k, name in enumerate(names):
         color = f"C{k % 10}"
         res_ax.plot(ref[:n], residual[:n, k], ".-", color=color, linewidth=0.6, label=name)
         res_ax.plot(ref[n:], residual[n:, k], "x--", color=color, linewidth=0.4, markersize=3)
     for limit in (RESIDUAL_LIMIT_MV, -RESIDUAL_LIMIT_MV):
         res_ax.axhline(limit, color="red", linewidth=0.6, linestyle=":")
-    res_ax.set_xlabel("A3 (ref) reading (V)")
+    anchor = "A3 (ref)" if result.adc == "se3" else "ADS #3 A0-A3 (y1 - ref)"
+    res_ax.set_xlabel(f"{anchor} reading (V)")
     res_ax.set_ylabel("residual (mV)")
     res_ax.set_title(f"C0 {result.run_id}: residual from each channel's line (. up, x down)")
     res_ax.legend(fontsize=7, ncol=6)
     gain_pct = (np.array(result.gain) - 1) * 100
-    gain_ax.bar(range(len(gain_pct)), gain_pct, color=[f"C{k // 4}" for k in range(12)])
-    gain_ax.set_xticks(range(12), CHANNEL_NAMES)
-    gain_ax.set_ylabel("gain onto A3 minus 1 (%)")
+    chip_of = channels.layout(result.adc).chip
+    gain_ax.bar(range(len(gain_pct)), gain_pct, color=[f"C{chip_of[k]}" for k in range(len(names))])
+    gain_ax.set_xticks(range(len(names)), names, fontsize=7)
+    gain_ax.set_ylabel("gain onto the anchor minus 1 (%)")
     gain_ax.set_title(
         f"chip spread {result.chip_spread_pct:.3f}% (limit {CHIP_GAIN_LIMIT_PCT}%)", fontsize=9
     )
@@ -80,9 +84,10 @@ def report(result: C0Result) -> str:
         if result.passed
         else "does NOT meet the checks"
     )
-    lines = [f"C0 {result.run_id}: {verdict} (gated by the owner and the Reviewer)"]
-    for k, name in enumerate(CHANNEL_NAMES):
-        mark = "ok" if result.residual_pass[k] else "OVER"
+    lines = [f"C0 {result.run_id} ({result.adc}): {verdict} (gated by the owner and the Reviewer)"]
+    for k, name in enumerate(result.channels):
+        over = result.max_residual_mv[k] > RESIDUAL_LIMIT_MV
+        mark = "OVER" if not result.residual_pass[k] else ("over, reported only" if over else "ok")
         up_down = max(abs(row[k]) for row in result.up_down_mv)
         lines.append(
             f"  {name:>4}: gain {result.gain[k]:.5f}, "
@@ -110,12 +115,15 @@ def report(result: C0Result) -> str:
     lines.append(f"  tone fitting both holds: {tones}")
     rule = result.chip_rule
     lines.append(f"  chip rule: {rule.rule or 'FAILED'}: {rule.reason}")
+    what = "chip gains" if result.adc == "se3" else "channel gains"
+    labels = [n.replace("ADS ", "") for n in result.stability_names]
     if rule.change_pct is not None:
-        changes = ", ".join(f"#{i + 1} {c:+.3f}%" for i, c in enumerate(rule.change_pct))
-        lines.append(f"    chip gains against {rule.reference_run}: {changes}")
+        changes = ", ".join(f"{n} {c:+.3f}%" for n, c in zip(labels, rule.change_pct, strict=True))
+        lines.append(f"    {what} against {rule.reference_run}: {changes}")
     if rule.pinned_change_pct is not None:
-        changes = ", ".join(f"#{i + 1} {c:+.3f}%" for i, c in enumerate(rule.pinned_change_pct))
-        lines.append(f"    chip gains against the pinned {rule.pinned_run}: {changes}")
+        pairs = zip(labels, rule.pinned_change_pct, strict=True)
+        changes = ", ".join(f"{n} {c:+.3f}%" for n, c in pairs)
+        lines.append(f"    {what} against the pinned {rule.pinned_run}: {changes}")
     lines.extend(f"  warning: {w}" for w in result.warnings)
     return "\n".join(lines)
 
@@ -134,8 +142,11 @@ def check_calibration(result: C0Result, directory: Path = calibration.C0_DIR) ->
 
 
 def reference_for(folder: Path) -> tuple[str, list[float]] | None:
-    """DR-17: the newest complete C0 run before this one in the same folder (fake with fake)."""
-    fake = bool(read_metadata(folder).get("fake"))
+    """DR-17: the newest complete C0 run before this one in the same folder (fake with
+    fake, and of the same ADC layout, DR-29), with the gains rule 3 compares."""
+    meta = read_metadata(folder)
+    fake = bool(meta.get("fake"))
+    layout = run_layout(meta)
     here = calibration.run_order(folder)
     earlier = []
     for path in folder.parent.glob("C0_*"):
@@ -146,31 +157,36 @@ def reference_for(folder: Path) -> tuple[str, list[float]] | None:
             continue  # not a run folder name
     for candidate in sorted(earlier, key=calibration.run_order, reverse=True):
         try:
-            if bool(read_metadata(candidate).get("fake")) != fake:
+            other = read_metadata(candidate)
+            if bool(other.get("fake")) != fake or run_layout(other) is not layout:
                 continue
-            return candidate.name, analyse(*load(candidate)).chip_gain
+            return candidate.name, analyse(*load(candidate)).stability_gain
         except (RawDataError, ValueError, OSError):
             continue  # stopped or unreadable: not a complete run
     return None
 
 
 def pinned_for(folder: Path) -> tuple[str, list[float]] | None:
-    """DR-17 amendment, DR-26: the C0 file pinned before this run, and its chip gains.
+    """DR-17 amendment, DR-26: the C0 file pinned before this run, and its rule-3 gains.
 
-    None for a fake run (the pin describes the real bench) and for a run older than
-    every pin.
+    None for a fake run (the pin describes the real bench), for a run older than
+    every pin, and for a pin of another ADC layout (DR-29: the first diff4 C0 has no
+    diff4 pin to hold to; DR-17 then relies on the previous diff4 run).
     """
     from kiris.experiments.bench_model import pin_for_run  # avoids an import cycle
 
-    if read_metadata(folder).get("fake"):
+    meta = read_metadata(folder)
+    if meta.get("fake"):
         return None
     path = pin_for_run(folder.name, before=True)
     if path is None:
         return None
     doc = calibration.read(path)
-    gains = doc["chip_gain"]
+    if calibration.layout_of(doc) is not run_layout(meta):
+        return None
+    gains = doc.get("stability_gain", doc["chip_gain"])
     if not isinstance(gains, list):
-        raise calibration.CalibrationError(f"{path.name}: chip_gain is not a list")
+        raise calibration.CalibrationError(f"{path.name}: stability gains are not a list")
     return path.stem, [float(g) for g in gains]
 
 

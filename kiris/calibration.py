@@ -6,6 +6,11 @@ overwritten (owner, 2026-12-11); the C0 repeat at the end of the project (roadma
 
 A file maps each channel's raw volts onto ADS #3 A3's scale (Q11: "relative to
 ADS #3 A3"): volts = gain x code x LSB + offset_volts, as kiris.convert.Calibration.
+
+File format 2 (DR-29) adds `format` and `adc_mode`. A `diff4` file has the 16
+node-order channels: each differential channel mapped onto ADS #3 A0-A3, each
+single-ended ref onto ADS #3 A3 (offset only). Files without `format` are format 1,
+`se3`, and stay valid for the runs they were pinned for (DR-26).
 """
 
 import json
@@ -13,11 +18,12 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
-from kiris import paths
-from kiris.convert import CHANNEL_NAMES, N_CHANNELS, Calibration
+from kiris import channels, paths
+from kiris.convert import Calibration
 
 C0_DIR = paths.CALIBRATION_DIR / "C0"
 KIND = "C0"
+FORMAT = 2  # DR-29: format and adc_mode recorded; files without them are format 1, se3
 _STEM = re.compile(r"^(?P<base>C0_\d{4}-\d\d-\d\dT\d\d-\d\d)(?:-(?P<n>\d+))?$")
 
 
@@ -40,21 +46,34 @@ def c0_files(directory: Path = C0_DIR) -> list[Path]:
     return sorted(directory.glob("C0_*.json"), key=run_order)
 
 
+def layout_of(doc: Mapping[str, object]) -> channels.Layout:
+    """The ADC layout a calibration document is for (no `adc_mode`: se3)."""
+    return channels.layout(doc.get("adc_mode"))
+
+
 def validate(doc: Mapping[str, object]) -> list[str]:
     """Problems with a calibration document; empty if it is usable."""
     errors: list[str] = []
     if doc.get("kind") != KIND:
         errors.append(f"kind must be {KIND!r}")
-    if doc.get("channels") != list(CHANNEL_NAMES):
-        errors.append(f"channels must be {list(CHANNEL_NAMES)} (Q10 order)")
+    if doc.get("format", 1) not in (1, FORMAT):
+        errors.append(f"format must be 1 or {FORMAT}")
+    try:
+        layout = layout_of(doc)
+    except ValueError as err:
+        return [*errors, str(err)]
+    if doc.get("format", 1) == 1 and layout is not channels.SE3:
+        errors.append("a diff4 calibration needs format 2")
+    if doc.get("channels") != list(layout.names):
+        errors.append(f"channels must be {list(layout.names)} ({layout.name} node order)")
     for key in ("gain", "offset_volts"):
         values = doc.get(key)
         if not (
             isinstance(values, list)
-            and len(values) == N_CHANNELS
+            and len(values) == layout.width
             and all(isinstance(v, int | float) for v in values)
         ):
-            errors.append(f"{key} must be {N_CHANNELS} numbers")
+            errors.append(f"{key} must be {layout.width} numbers")
     if not isinstance(doc.get("run_id"), str):
         errors.append("run_id must be a string")
     if doc.get("passed") is not True:
@@ -71,7 +90,9 @@ def to_calibration(doc: Mapping[str, object]) -> Calibration:
     offset = doc["offset_volts"]
     assert isinstance(gain, list) and isinstance(offset, list)  # checked by validate
     return Calibration(
-        gain=tuple(float(v) for v in gain), offset_volts=tuple(float(v) for v in offset)
+        gain=tuple(float(v) for v in gain),
+        offset_volts=tuple(float(v) for v in offset),
+        adc=layout_of(doc).name,
     )
 
 

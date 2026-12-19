@@ -11,7 +11,7 @@ import pytest
 from kiris import calibration, results, runs
 from kiris.clock import local_now
 from kiris.convert import REF_INDEX, calibrated_volts
-from kiris.experiments import c0, c0_analysis, c0_report
+from kiris.experiments import c0, c0_analysis, c0_holds, c0_report
 from kiris.fake_firmware import FakeBench
 from kiris.instrument import FakeInstrument
 from kiris.rawdata import IncompleteRunError, load_meas_run
@@ -144,7 +144,7 @@ def test_up_down_and_holds_find_the_tone() -> None:
     assert len(result.up_down_mv) == len(SMALL.levels)
     assert [h.kind for h in result.holds] == ["MEAS", "JIG"]
     assert result.tone_hz[0][0] == pytest.approx(91.65, abs=0.05)
-    assert c0_analysis.alias(np.array([60.0]), 0.0525)[0] == pytest.approx(0.15)
+    assert c0_holds.alias(np.array([60.0]), 0.0525)[0] == pytest.approx(0.15)
 
 
 def test_stopped_run_is_refused_and_skipped(tmp_path: Path) -> None:
