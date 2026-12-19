@@ -202,7 +202,9 @@ def main(argv: list[str] | None = None, pause: Callable[[int], None] = _operator
         verdict: hold.HoldResult | None = None
         stopped: str | None = None
         if hold_rounds:
-            held, verdict, stopped = _take_hold(instrument, hold_rounds, args.experiment, version)
+            held, verdict, stopped = _take_hold(
+                instrument, hold_rounds, args.experiment, version, boards
+            )
         if stopped is None and not (verdict and verdict.blocking and not verdict.ok):
             done, stopped = run_takes(take, args.takes, pause)
         else:
@@ -253,7 +255,11 @@ def _hold_rounds(kind: str, experiment: str, rounds: int | None) -> int | str | 
 
 
 def _take_hold(
-    instrument: Instrument, rounds: int, experiment: str, version: protocol.Version
+    instrument: Instrument,
+    rounds: int,
+    experiment: str,
+    version: protocol.Version,
+    boards: Sequence[str],
 ) -> tuple[list[Measurement], hold.HoldResult | None, str | None]:
     """The hold take at rest and its verdict; or why the Uno stopped (DR-30)."""
     try:
@@ -264,7 +270,8 @@ def _take_hold(
         return [], None, "stopped in the hold: interrupted by the operator"
     layout = version.layout
     codes = channels.wire_to_node([list(c) for c in measurement.rounds], layout)
-    verdict = hold.judge(codes, layout, blocking=hold.is_blocking(experiment))
+    nodes = hold.wired_nodes(layout, boards)
+    verdict = hold.judge(codes, layout, blocking=hold.is_blocking(experiment), nodes=nodes)
     print(verdict.summary(), file=sys.stdout if verdict.ok else sys.stderr)
     return [measurement], verdict, None
 

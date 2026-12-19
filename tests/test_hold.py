@@ -45,6 +45,21 @@ def test_a_drifting_wired_node_fails_and_unused_channels_are_skipped() -> None:
     assert "blocks this run" in result.summary()
 
 
+def test_l1_judges_its_own_h_nodes_and_floating_x_is_skipped() -> None:
+    """C1-L1 (CHECK 17-14 wiring): h1-h4 on slots 4, 5, 6 and 11; x1-x3 float."""
+    assert hold.wired_nodes(DIFF4, ["IO", "L1"]) == ("h1", "h2", "h3", "h4")
+    assert hold.wired_nodes(DIFF4, ["IO", "L1", "L2"])[-3:] == ("y1", "y2", "y3")
+    assert hold.wired_nodes(DIFF4, ["IO", "BENCH"]) == hold.WIRED_NODES["diff4"]
+    assert [DIFF4.chip[DIFF4.index(n)] * 3 + DIFF4.slot[DIFF4.index(n)] + 1 for n in
+            hold.L1_NODES] == [4, 5, 6, 11]  # fmt: skip
+    codes = flat(DIFF4)
+    codes[:, :3] += np.linspace(0, 3.0 * MV, 200)[:, None]  # x1-x3 floating, 3 mV wander
+    nodes = hold.wired_nodes(DIFF4, ["IO", "L1"])
+    assert hold.judge(codes, DIFF4, blocking=True, nodes=nodes).ok
+    codes[:, DIFF4.index("h4")] += np.linspace(0, 1.0 * MV, 200)
+    assert hold.judge(codes, DIFF4, blocking=True, nodes=nodes).failing == ["h4"]
+
+
 def test_absolute_ref_movement_is_not_judged() -> None:
     """se3: ref and every node move together by 6 mV; node - ref is steady."""
     codes = flat(SE3) + np.linspace(0, 6.0 * MV, 200)[:, None]
@@ -129,6 +144,14 @@ def test_c1_takes_the_hold_first_and_vos_skips_it(
     vos = bench_model.vos_from_run(folder, "h1", identity(DIFF4))
     expected = np.concatenate(run.takes[1:])[:, DIFF4.index("h1")].mean() * LSB_VOLTS
     assert vos == pytest.approx(expected)
+
+
+def test_c1_on_l1_records_the_h_nodes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    use_fake(monkeypatch, QUIET)
+    code, folder = c1(tmp_path, "--boards", "IO", "L1")
+    assert code == 0 and folder is not None
+    meta = rawdata.read_metadata(folder)
+    assert list(meta["hold"]["pp_mv"]) == ["h1", "h2", "h3", "h4"]
 
 
 def test_a_failed_hold_blocks_c1(
