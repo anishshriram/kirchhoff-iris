@@ -5,7 +5,7 @@ PYTHON ?= /opt/homebrew/bin/python3.14
 VENV := .venv
 BIN := $(VENV)/bin
 
-.PHONY: setup lint format test train smoke sim firmware upload test-hw results demo-table backup venv-check
+.PHONY: setup lint format test train smoke sim firmware upload test-hw results maps demo-table backup venv-check
 
 setup:
 	@test -x $(BIN)/python || $(PYTHON) -m venv $(VENV)
@@ -63,6 +63,10 @@ test-hw: venv-check
 # Regenerate results/ from data/raw/ (Q15); E0 so far.
 results: venv-check
 	$(BIN)/python -m kiris.results
+
+# Board maps for L1 and L2 (roadmap 6.1, 7.1): hardware/layout/<board>.csv and .html.
+maps: venv-check
+	$(BIN)/python -m kiris.board_map_report
 
 # Local-only files (DR-1, DR-3) are not in git, so copy them to iCloud Drive.
 # Set KIRIS_BACKUP_DIR in .env to use another folder. Files deleted locally stay in the backup.

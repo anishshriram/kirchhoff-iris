@@ -30,6 +30,7 @@ make test      # unit tests, no hardware required
 make train     # constrained training; writes data/model/weights.json
 make smoke     # whole pipeline against the simulated instrument
 make sim       # LTspice simulations of one neuron and one inverter; writes results/S4
+make maps      # L1 and L2 hole maps from placement.csv; writes hardware/layout/ (print the .html)
 make firmware  # compile the Uno firmware; fails on any warning in firmware/
 make upload    # upload it to the Uno on KIRIS_PORT (owner only)
 make backup    # copy the local-only files (notes, agent config) to iCloud Drive

@@ -1,0 +1,127 @@
+step,item,kind,label,ends,nets,length_mm,temporary,note
+6.2,L1.w1,wire,5V from E (two wires),J+ rail at 1 ; E A+ rail (5V),5v,,,5V from E (two wires)
+6.2,L1.w2,wire,5V from E (two wires),J+ rail at 2 ; E A+ rail (5V),5v,,,5V from E (two wires)
+6.2,L1.w3,wire,GND from E,J- rail at 1 ; E A- rail (GND),gnd,,,GND from E
+6.2,L1.w4,wire,join the GND rails (bridge any centre split too),J- rail at 63 ; A- rail at 63,gnd,36,,join the GND rails (bridge any centre split too)
+6.2,L1.c5,capacitor,"47-100 uF electrolytic, + on 5V",J+ rail at 4 ; J- rail at 4,5v ; gnd,,,
+6.3,L1.chip1,chip,"L1.chip1: MCP6002, notch at column 3 (pin 1 = e3)",e3 ; e4 ; e5 ; e6 ; f6 ; f5 ; f4 ; f3,L1.spare ; ref ; gnd ; L1.refdiv ; 5v,,,
+6.3,L1.w6,wire,VSS (pin 4) to GND,a6 ; A- rail at 6,gnd,5,,VSS (pin 4) to GND
+6.3,L1.w7,wire,VDD (pin 8) to 5V,j3 ; J+ rail at 3,5v,5,,VDD (pin 8) to 5V
+6.3,L1.c8,capacitor,"100 nF, pin 8 to GND (same node as pin 4)",i3 ; J- rail at 3,5v ; gnd,,,
+6.3,L1.refdiv.top,resistor,"ref divider top (matched pair, finish-day plan #29/#34)",J+ rail at 6 ; g6,5v ; L1.refdiv,,,tape flag
+6.3,L1.refdiv.bottom,resistor,ref divider bottom (the other of the pair),h6 ; J- rail at 7,L1.refdiv ; gnd,,,tape flag
+6.3,L1.c9,capacitor,"10 uF electrolytic across the lower resistor, + on the divider",i6 ; J- rail at 6,L1.refdiv ; gnd,,,
+6.3,L1.w10,wire,buffer OUT (pin 7) to IN- (pin 6),g4 ; g5,ref,3,,buffer OUT (pin 7) to IN- (pin 6)
+6.3,L1.w11,wire,buffer OUT to the A+ ref rail: route left of the chip,h4 ; A+ rail at 2,ref,36,,buffer OUT to the A+ ref rail: route left of the chip
+6.3,L1.w12,wire,IN+ to ref,d5 ; A+ rail at 5,ref,15,,IN+ to ref
+6.3,L1.w13,wire,spare follower (DR-14): OUT (pin 1) to IN- (pin 2),d3 ; d4,L1.spare,3,,spare follower (DR-14): OUT (pin 1) to IN- (pin 2)
+6.3,L1.lead14,lead,C3: divider midpoint,"j6 ; E j42/j43/j44 (ADS #3 A0-A2), borrowed from the jig",L1.refdiv,,yes,"borrow one jig channel, back on the jig after C3"
+6.3,L1.lead15,lead,C3: buffered ref,"i4 ; E j42/j43/j44 (ADS #3 A0-A2), borrowed from the jig",ref,,yes,"borrow one jig channel, back on the jig after C3"
+6.3,L1.lead16,lead,ADC ref lead (DR-29): E j21 (ADS #1 A3),A+ rail at 58 ; E j21 (ADS #1 A3),ref,,,ADC ref lead (DR-29): E j21 (ADS #1 A3)
+6.3,L1.lead17,lead,ADC ref lead (DR-29): E j33 (ADS #2 A3),A+ rail at 59 ; E j33 (ADS #2 A3),ref,,,ADC ref lead (DR-29): E j33 (ADS #2 A3)
+6.3,L1.lead18,lead,ADC ref lead (DR-29): E j45 (ADS #3 A3),A+ rail at 60 ; E j45 (ADS #3 A3),ref,,,ADC ref lead (DR-29): E j45 (ADS #3 A3)
+6.3,L1.lead19,lead,ADC ref lead (DR-29): E e1 (ADS #4 A3),A+ rail at 61 ; E e1 (ADS #4 A3),ref,,,ADC ref lead (DR-29): E e1 (ADS #4 A3)
+6.4,L1.chip2,chip,"L1.chip2: MCP6002, notch at column 10 (pin 1 = e10)",e10 ; e11 ; e12 ; e13 ; f13 ; f12 ; f11 ; f10,x1bar ; L1.x1bar.minus ; ref ; gnd ; L1.x2bar.minus ; x2bar ; 5v,,,
+6.4,L1.w20,wire,VSS (pin 4) to GND,a13 ; A- rail at 13,gnd,5,,VSS (pin 4) to GND
+6.4,L1.w21,wire,VDD (pin 8) to 5V,j10 ; J+ rail at 10,5v,5,,VDD (pin 8) to 5V
+6.4,L1.c22,capacitor,"100 nF, pin 8 to GND (same node as pin 4)",i10 ; J- rail at 10,5v ; gnd,,,
+6.4,L1.chip3,chip,"L1.chip3: MCP6002, notch at column 16 (pin 1 = e16)",e16 ; e17 ; e18 ; e19 ; f19 ; f18 ; f17 ; f16,x3bar ; L1.x3bar.minus ; ref ; gnd ; L1.x4bar.minus ; x4bar ; 5v,,,
+6.4,L1.w23,wire,VSS (pin 4) to GND,a19 ; A- rail at 19,gnd,5,,VSS (pin 4) to GND
+6.4,L1.w24,wire,VDD (pin 8) to 5V,j16 ; J+ rail at 16,5v,5,,VDD (pin 8) to 5V
+6.4,L1.c25,capacitor,"100 nF, pin 8 to GND (same node as pin 4)",i16 ; J- rail at 16,5v ; gnd,,,
+6.4,L1.chip4,chip,"L1.chip4: MCP6002, notch at column 24 (pin 1 = e24)",e24 ; e25 ; e26 ; e27 ; f27 ; f26 ; f25 ; f24,L1.h1.out ; L1.h1.minus ; ref ; gnd ; L1.h2.minus ; L1.h2.out ; 5v,,,
+6.4,L1.w26,wire,VSS (pin 4) to GND,a27 ; A- rail at 27,gnd,5,,VSS (pin 4) to GND
+6.4,L1.w27,wire,VDD (pin 8) to 5V,j24 ; J+ rail at 24,5v,5,,VDD (pin 8) to 5V
+6.4,L1.c28,capacitor,"100 nF, pin 8 to GND (same node as pin 4)",i24 ; J- rail at 24,5v ; gnd,,,
+6.4,L1.chip5,chip,"L1.chip5: MCP6002, notch at column 35 (pin 1 = e35)",e35 ; e36 ; e37 ; e38 ; f38 ; f37 ; f36 ; f35,L1.h3.out ; L1.h3.minus ; ref ; gnd ; L1.h4.minus ; L1.h4.out ; 5v,,,
+6.4,L1.w29,wire,VSS (pin 4) to GND,a38 ; A- rail at 38,gnd,5,,VSS (pin 4) to GND
+6.4,L1.w30,wire,VDD (pin 8) to 5V,j35 ; J+ rail at 35,5v,5,,VDD (pin 8) to 5V
+6.4,L1.c31,capacitor,"100 nF, pin 8 to GND (same node as pin 4)",i35 ; J- rail at 35,5v ; gnd,,,
+6.4,L1.w48,wire,IN+ to ref,d26 ; A+ rail at 26,ref,15,,IN+ to ref
+6.4,L1.h1.rf,resistor,"L1.h1.rf [10k, 9977 ohm]",e23 ; d25,h1 ; L1.h1.minus,,,tape flag
+6.4,L1.lead55,lead,h1 readback: E j30 (ADS #2 A0),c23 ; E j30 (ADS #2 A0),h1,,,h1 readback: E j30 (ADS #2 A0)
+6.4,L1.w57,wire,IN+ to ref: route past the chip's right end to the A+ rail,g27 ; A+ rail at 28,ref,30,,IN+ to ref: route past the chip's right end to the A+ rail
+6.4,L1.h2.rf,resistor,"L1.h2.rf [10k, 9966 ohm]",f23 ; g26,h2 ; L1.h2.minus,,,tape flag
+6.4,L1.lead64,lead,h2 readback: E j31 (ADS #2 A1),h23 ; E j31 (ADS #2 A1),h2,,,h2 readback: E j31 (ADS #2 A1)
+6.4,L1.w66,wire,IN+ to ref,d37 ; A+ rail at 37,ref,15,,IN+ to ref
+6.4,L1.h3.rf,resistor,"L1.h3.rf [10k, 10012 ohm]",e34 ; d36,h3 ; L1.h3.minus,,,tape flag
+6.4,L1.lead73,lead,h3 readback: E j32 (ADS #2 A2),c34 ; E j32 (ADS #2 A2),h3,,,h3 readback: E j32 (ADS #2 A2)
+6.4,L1.w75,wire,IN+ to ref: route past the chip's right end to the A+ rail,g38 ; A+ rail at 39,ref,30,,IN+ to ref: route past the chip's right end to the A+ rail
+6.4,L1.h4.rf,resistor,"L1.h4.rf [10k, 9992 ohm]",f34 ; g37,h4 ; L1.h4.minus,,,tape flag
+6.4,L1.lead82,lead,h4 readback: E e3 (ADS #4 A1),h34 ; E e3 (ADS #4 A1),h4,,,h4 readback: E e3 (ADS #4 A1)
+6.5,L1.w32,wire,IN+ to ref,d12 ; A+ rail at 12,ref,15,,IN+ to ref
+6.5,L1.x1bar.ra,resistor,"L1.x1bar.ra [10k, 9936 ohm]",e9 ; d11,x1 ; L1.x1bar.minus,,,tape flag
+6.5,L1.x1bar.rb,resistor,"L1.x1bar.rb [10k, 9935 ohm]",c11 ; d10,L1.x1bar.minus ; x1bar,,,tape flag
+6.5,L1.w33,wire,x1 DAC wire,"d9 ; E MCP-1 OUT (the x1 DAC wire, now at D j7)",x1,,,x1 DAC wire
+6.5,L1.lead34,lead,x1 readback: E j18 (ADS #1 A0),c9 ; E j18 (ADS #1 A0),x1,,,x1 readback: E j18 (ADS #1 A0)
+6.5,L1.lead35,lead,C2: x1bar,"c10 ; E j42/j43/j44 (ADS #3 A0-A2), borrowed from the jig",x1bar,,yes,"jig off for C2 (owner), back before 6.7"
+6.5,L1.w36,wire,IN+ to ref: route past the chip's right end to the A+ rail,g13 ; A+ rail at 14,ref,30,,IN+ to ref: route past the chip's right end to the A+ rail
+6.5,L1.x2bar.ra,resistor,"L1.x2bar.ra [10k, 9956 ohm]",f14 ; g12,x2 ; L1.x2bar.minus,,,tape flag
+6.5,L1.x2bar.rb,resistor,"L1.x2bar.rb [10k, 9956 ohm]",h12 ; g11,L1.x2bar.minus ; x2bar,,,tape flag
+6.5,L1.w37,wire,x2 DAC wire,"g14 ; E MCP-2 OUT (the x2 DAC wire, now at D j5)",x2,,,x2 DAC wire
+6.5,L1.lead38,lead,x2 readback: E j19 (ADS #1 A1),h14 ; E j19 (ADS #1 A1),x2,,,x2 readback: E j19 (ADS #1 A1)
+6.5,L1.lead39,lead,C2: x2bar,"h11 ; E j42/j43/j44 (ADS #3 A0-A2), borrowed from the jig",x2bar,,yes,"jig off for C2 (owner), back before 6.7"
+6.5,L1.w40,wire,IN+ to ref,d18 ; A+ rail at 18,ref,15,,IN+ to ref
+6.5,L1.x3bar.ra,resistor,"L1.x3bar.ra [10k, 9943 ohm]",e15 ; d17,x3 ; L1.x3bar.minus,,,tape flag
+6.5,L1.x3bar.rb,resistor,"L1.x3bar.rb [10k, 9944 ohm]",c17 ; d16,L1.x3bar.minus ; x3bar,,,tape flag
+6.5,L1.w41,wire,x3 DAC wire,"d15 ; E MCP-3 OUT (the x3 DAC wire, now at D j3)",x3,,,x3 DAC wire
+6.5,L1.lead42,lead,x3 readback: E j20 (ADS #1 A2),c15 ; E j20 (ADS #1 A2),x3,,,x3 readback: E j20 (ADS #1 A2)
+6.5,L1.lead43,lead,C2: x3bar,"c16 ; E j42/j43/j44 (ADS #3 A0-A2), borrowed from the jig",x3bar,,yes,"jig off for C2 (owner), back before 6.7"
+6.5,L1.w44,wire,IN+ to ref: route past the chip's right end to the A+ rail,g19 ; A+ rail at 20,ref,30,,IN+ to ref: route past the chip's right end to the A+ rail
+6.5,L1.x4bar.ra,resistor,"L1.x4bar.ra [10k, 10039 ohm]",f20 ; g18,x4 ; L1.x4bar.minus,,,tape flag
+6.5,L1.x4bar.rb,resistor,"L1.x4bar.rb [10k, 10038 ohm]",h18 ; g17,L1.x4bar.minus ; x4bar,,,tape flag
+6.5,L1.w45,wire,x4 DAC wire,g20 ; E MCP-4 OUT (new wire),x4,,,x4 DAC wire
+6.5,L1.lead46,lead,x4 readback: E e4 (ADS #4 A0),h20 ; E e4 (ADS #4 A0),x4,,,x4 readback: E e4 (ADS #4 A0)
+6.5,L1.lead47,lead,C2: x4bar,"h17 ; E j42/j43/j44 (ADS #3 A0-A2), borrowed from the jig",x4bar,,yes,"jig off for C2 (owner), back before 6.7"
+6.7,L1.h1.d1,diode,D1 1N4148: band (cathode) on the op-amp output,c25 ; d24,L1.h1.minus ; L1.h1.out,,,"anode on (-), band on OUT"
+6.7,L1.h1.d2,diode,D2 1N4148: band (cathode) on h,c24 ; d23,L1.h1.out ; h1,,,"anode on OUT, band on h; in C1 a temporary jumper sits in these two holes instead"
+6.7,L1.w49,wire,link (-) strip to extension strip,b25 ; e28,L1.h1.minus,15,,link (-) strip to extension strip
+6.7,L1.h1.bias,resistor,"L1.h1.bias [20k+68k+300k, 388000 ohm]",d28 ; d29,L1.h1.minus ; gnd,,,tape flag
+6.7,L1.w51,wire,bias port to gnd,e29 ; A- rail at 29,gnd,15,,bias port to gnd
+6.7,L1.h1.x2,resistor,"L1.h1.x2 [47k+68k, 115000 ohm]",c28 ; c30,L1.h1.minus ; x2,,,tape flag
+6.7,L1.w52,wire,x2 to its port,i14 ; e30,x2,56,,x2 to its port
+6.7,L1.h1.x3bar,resistor,"L1.h1.x3bar [2.2k+20k, 22200 ohm]",b28 ; b31,L1.h1.minus ; x3bar,,,tape flag
+6.7,L1.w53,wire,x3bar to its port,b16 ; e31,x3bar,46,,x3bar to its port
+6.7,L1.h1.x4bar,resistor,"L1.h1.x4bar [2.2k+6.8k, 9000 ohm]",a28 ; a32,L1.h1.minus ; x4bar,,,tape flag
+6.7,L1.w54,wire,x4bar to its port,i17 ; e32,x4bar,53,,x4bar to its port
+6.7,L1.h2.d1,diode,D1 1N4148: band (cathode) on the op-amp output,h26 ; g25,L1.h2.minus ; L1.h2.out,,,"anode on (-), band on OUT"
+6.7,L1.h2.d2,diode,D2 1N4148: band (cathode) on h,h25 ; g23,L1.h2.out ; h2,,,"anode on OUT, band on h; in C1 a temporary jumper sits in these two holes instead"
+6.7,L1.w58,wire,link (-) strip to extension strip,i26 ; f28,L1.h2.minus,13,,link (-) strip to extension strip
+6.7,L1.h2.x1bar,resistor,"L1.h2.x1bar [680k||680k, 340000 ohm]",g28 ; g29,L1.h2.minus ; x1bar,,,tape flag
+6.7,L1.w60,wire,x1bar to its port,b10 ; f29,x1bar,64,,x1bar to its port
+6.7,L1.h2.x2bar,resistor,"L1.h2.x2bar [1k+47k+68k, 116000 ohm]",h28 ; h30,L1.h2.minus ; x2bar,,,tape flag
+6.7,L1.w61,wire,x2bar to its port,i11 ; f30,x2bar,56,,x2bar to its port
+6.7,L1.h2.x3,resistor,"L1.h2.x3 [(20k||51k)+150, 14516 ohm]",i28 ; i31,L1.h2.minus ; x3,,,tape flag
+6.7,L1.w62,wire,x3 to its port,b15 ; f31,x3,56,,x3 to its port
+6.7,L1.h2.x4,resistor,"L1.h2.x4 [4.7k+6.8k, 11500 ohm]",j28 ; j32,L1.h2.minus ; x4,,,tape flag
+6.7,L1.w63,wire,x4 to its port,i20 ; f32,x4,38,,x4 to its port
+6.7,L1.h3.d1,diode,D1 1N4148: band (cathode) on the op-amp output,c36 ; d35,L1.h3.minus ; L1.h3.out,,,"anode on (-), band on OUT"
+6.7,L1.h3.d2,diode,D2 1N4148: band (cathode) on h,c35 ; d34,L1.h3.out ; h3,,,"anode on OUT, band on h; in C1 a temporary jumper sits in these two holes instead"
+6.7,L1.w67,wire,link (-) strip to extension strip,b36 ; e39,L1.h3.minus,15,,link (-) strip to extension strip
+6.7,L1.h3.bias,resistor,"L1.h3.bias [(68k||68k)+2.2k, 36200 ohm]",d39 ; d40,L1.h3.minus ; gnd,,,tape flag
+6.7,L1.w69,wire,bias port to gnd,e40 ; A- rail at 40,gnd,15,,bias port to gnd
+6.7,L1.h3.x2,resistor,"L1.h3.x2 [100k+100k, 200000 ohm]",c39 ; c41,L1.h3.minus ; x2,,,tape flag
+6.7,L1.w70,wire,x2 to its port,j14 ; e41,x2,86,,x2 to its port
+6.7,L1.h3.x3bar,resistor,"L1.h3.x3bar [20k+20k, 40000 ohm]",b39 ; b42,L1.h3.minus ; x3bar,,,tape flag
+6.7,L1.w71,wire,x3bar to its port,a16 ; e42,x3bar,76,,x3bar to its port
+6.7,L1.h3.x4bar,resistor,"L1.h3.x4bar [(20k||47k)+2k, 16030 ohm]",a39 ; a43,L1.h3.minus ; x4bar,,,tape flag
+6.7,L1.w72,wire,x4bar to its port,j17 ; e43,x4bar,84,,x4bar to its port
+6.7,L1.h4.d1,diode,D1 1N4148: band (cathode) on the op-amp output,h37 ; g36,L1.h4.minus ; L1.h4.out,,,"anode on (-), band on OUT"
+6.7,L1.h4.d2,diode,D2 1N4148: band (cathode) on h,h36 ; g34,L1.h4.out ; h4,,,"anode on OUT, band on h; in C1 a temporary jumper sits in these two holes instead"
+6.7,L1.w76,wire,link (-) strip to extension strip,i37 ; f39,L1.h4.minus,13,,link (-) strip to extension strip
+6.7,L1.h4.bias,resistor,"L1.h4.bias [2.2k+47k, 49200 ohm]",g39 ; g40,L1.h4.minus ; gnd,,,tape flag
+6.7,L1.w78,wire,bias port to gnd,f40 ; J- rail at 40,gnd,13,,bias port to gnd
+6.7,L1.h4.x1bar,resistor,"L1.h4.x1bar [47k+51k, 98000 ohm]",h39 ; h41,L1.h4.minus ; x1bar,,,tape flag
+6.7,L1.w79,wire,x1bar to its port,a10 ; f41,x1bar,97,,x1bar to its port
+6.7,L1.h4.x3,resistor,"L1.h4.x3 [47k||47k, 23500 ohm]",i39 ; i42,L1.h4.minus ; x3,,,tape flag
+6.7,L1.w80,wire,x3 to its port,a15 ; f42,x3,86,,x3 to its port
+6.7,L1.h4.x4,resistor,"L1.h4.x4 [5.1k+10k, 15100 ohm]",j39 ; j43,L1.h4.minus ; x4,,,tape flag
+6.7,L1.w81,wire,x4 to its port,j20 ; f43,x4,69,,x4 to its port
+6.8,L1.lead50,lead,"DR-32 (-) node lead, one neuron at a time",a25 ; E e2 (ADS #4 A2),L1.h1.minus,,yes,
+6.8,L1.lead59,lead,"DR-32 (-) node lead, one neuron at a time",j26 ; E e2 (ADS #4 A2),L1.h2.minus,,yes,
+6.8,L1.lead68,lead,"DR-32 (-) node lead, one neuron at a time",a36 ; E e2 (ADS #4 A2),L1.h3.minus,,yes,
+6.8,L1.lead77,lead,"DR-32 (-) node lead, one neuron at a time",j37 ; E e2 (ADS #4 A2),L1.h4.minus,,yes,
+7.3,L1.w56,wire,h1 on to L2,b23 ; L2 h1 header,h1,,,h1 on to L2
+7.3,L1.w65,wire,h2 on to L2,i23 ; L2 h2 header,h2,,,h2 on to L2
+7.3,L1.w74,wire,h3 on to L2,b34 ; L2 h3 header,h3,,,h3 on to L2
+7.3,L1.w83,wire,h4 on to L2,i34 ; L2 h4 header,h4,,,h4 on to L2
