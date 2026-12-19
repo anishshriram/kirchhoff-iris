@@ -46,6 +46,12 @@
       "run": "C1_2026-12-19T00-24",
       "node": "h1",
       "about": "diff4 follower after the D 5 V feed fix (two 5 V wires and a GND wire), first C1 with the DR-30 hold (0.08-0.16 mV p-p); h on ADS #2 A0 against ref on A3. ADS #4 was mis-wired in this run (its A3 lead, not A0, was on the (-) node; the notes say A0), which doesn't touch h. Pinned by the owner, 2026-12-19. In force from its run time"
+    },
+    {
+      "run": "BENCH_2026-12-19T00-49",
+      "node": "x4",
+      "source": "minus",
+      "about": "DR-32 (owner, 2026-12-19): Vos is the (-) input minus ref (ADS #4 A0, column x4) averaged over each sweep's on-side takes (h - ref >= 0.2 V). In force from this sweep; each BENCH sweep from then on gives its own Vos. C1 00-24 stays in the history for the record"
     }
   ],
   "superseded": {
