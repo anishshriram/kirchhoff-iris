@@ -89,15 +89,17 @@ def test_compare_command_writes_results_and_no_calibration(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     raw, out = tmp_path / "raw", tmp_path / "results"
-    # The pin is a 3-chip (se3) file, so the new run must be se3 too (DR-29).
-    folder = write(FakeBench(wiring="c0", noise_counts=0.3), c0.Plan(rounds=50), raw)
+    # The pin is a 4-chip (diff4) file since 2026-12-18, so the new run is diff4 too (DR-29).
+    folder = write(FakeBench(wiring="c0", adc="diff4", noise_counts=0.3), c0.Plan(rounds=50), raw)
     bench_before = BENCH_FILE.read_text()
     files_before = calibration.c0_files()
     code = c0.main(["compare", str(folder), "--out", str(out)])
     assert code == 0
     written = out / folder.name / f"compare_{pinned_calibration().stem}.json"
     doc = json.loads(written.read_text())
-    assert doc["new"] == folder.name and len(doc["gain_change_ppm"]) == N
+    pinned_gains = calibration.read(pinned_calibration())["gain"]
+    assert isinstance(pinned_gains, list)
+    assert doc["new"] == folder.name and len(doc["gain_change_ppm"]) == len(pinned_gains)
     assert "against" in capsys.readouterr().out
     assert BENCH_FILE.read_text() == bench_before  # never re-pins (DR-20)
     assert calibration.c0_files() == files_before
@@ -142,5 +144,7 @@ def test_compare_refuses_a_diff4_run_against_the_se3_pin(
     assert c0.main(["run", "--out", str(raw)]) == 0
     (folder,) = raw.iterdir()
     assert json.loads((folder / "metadata.json").read_text())["adc"]["mode"] == "diff4"
-    assert c0.main(["compare", str(folder), "--out", str(tmp_path / "results")]) == 1
+    se3_pin = paths.DATA_DIR / "calibration" / "C0" / "C0_2026-12-17T18-06.json"
+    args = ["compare", str(folder), "--against", str(se3_pin), "--out", str(tmp_path / "res")]
+    assert c0.main(args) == 1
     assert "one ADC layout" in capsys.readouterr().err

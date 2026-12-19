@@ -248,7 +248,9 @@ def test_committed_bench_file_names_real_runs() -> None:
     """data/build/bench.json resolves against data/raw/ (Q15: nothing typed in by hand)."""
     from kiris import calibration
 
-    model = bench_model.load(calibration.load_c0(bench_model.pinned_calibration()))
+    # The model's C0 is the pin in force for its Vos run (DR-26), not the newest pin:
+    # since the first diff4 pin (DR-29) the newest can't convert the se3 Vos run.
+    model = bench_model.load(calibration.load_c0(bench_model.model_calibration()))
     assert model.rf.run_id == "Parts_2026-12-12T13-24"
     assert 0.99 < model.rf.ratio / model.weights[0].ratio < 1.02
     assert 0.0 < model.vos < 0.01
@@ -326,7 +328,7 @@ def test_soft_knee_is_kept_out_of_the_off_level(tmp_path: Path) -> None:
 def test_bench_file_pins_its_calibration(tmp_path: Path) -> None:
     """DR-20: BENCH results use the C0 file bench.json names, not the newest one."""
     pinned = bench_model.pinned_calibration()
-    assert pinned.name == "C0_2026-12-17T18-06.json"  # re-pinned by the owner (DR-27), 2026-12-17
+    assert pinned.name == "C0_2026-12-18T22-34.json"  # first diff4 pin (DR-29), owner 2026-12-18
     doc = json.loads(bench_model.BENCH_FILE.read_text())
     del doc["calibration"]
     unpinned = tmp_path / "bench.json"
@@ -341,6 +343,7 @@ def test_bench_file_pins_its_calibration(tmp_path: Path) -> None:
 
 FIRST, SECOND = "C0_2026-12-11T22-25.json", "C0_2026-12-17T13-50.json"
 THIRD = "C0_2026-12-17T18-06.json"  # first C0 with the discard firmware (DR-27)
+FOURTH = "C0_2026-12-18T22-34.json"  # first diff4 C0 (DR-29)
 
 
 def pin_name(run_id: str, before: bool = False) -> str | None:
@@ -350,13 +353,16 @@ def pin_name(run_id: str, before: bool = False) -> str | None:
 
 def test_each_run_uses_the_pin_in_force_when_it_was_taken() -> None:
     """DR-26: a re-pin leaves earlier runs on the file pinned when they were taken."""
-    assert [p.name for p in bench_model.pins()] == [FIRST, SECOND, THIRD]
+    assert [p.name for p in bench_model.pins()] == [FIRST, SECOND, THIRD, FOURTH]
     assert pin_name("C1_2026-12-11T14-46") == FIRST  # older than every pin: the first
     assert pin_name("BENCH_2026-12-12T15-51") == FIRST
     assert pin_name("C0_2026-12-17T13-50") == SECOND
     assert pin_name("Pack_2026-12-17T17-22") == SECOND  # between 13-50 and 18-06
     assert pin_name("C0_2026-12-17T18-06") == THIRD
     assert pin_name("BENCH_2026-12-18T09-00-2") == THIRD
+    assert pin_name("C0_2026-12-18T22-12") == THIRD  # diff4, before the first diff4 pin
+    assert pin_name("C0_2026-12-18T22-34") == FOURTH
+    assert pin_name("CHECK_2026-12-18T23-19") == FOURTH
     # Dated Vos history: the 12-12 sweeps keep C1 12-11 14-46 (first pin); the newest
     # Vos, C1 12-17 19-49, was taken under 18-06 (owner, 2026-12-17).
     assert bench_model.model_calibration(run_id="BENCH_2026-12-12T15-51").name == FIRST
@@ -369,6 +375,7 @@ def test_a_c0_run_is_judged_against_the_pin_before_it() -> None:
     assert pin_name("C0_2026-12-17T13-50", before=True) == FIRST
     assert pin_name("C0_2026-12-17T13-50-2", before=True) == SECOND
     assert pin_name("C0_2026-12-17T18-06", before=True) == SECOND
+    assert pin_name("C0_2026-12-18T22-34", before=True) == THIRD
 
 
 def test_pins_are_ordered_by_run_time(tmp_path: Path) -> None:
@@ -376,7 +383,7 @@ def test_pins_are_ordered_by_run_time(tmp_path: Path) -> None:
     doc["calibration"]["pins"].reverse()
     path = tmp_path / "bench.json"
     path.write_text(json.dumps(doc))
-    assert bench_model.pinned_calibration(path).name == THIRD
+    assert bench_model.pinned_calibration(path).name == FOURTH
     with pytest.raises(BenchModelError, match="no run time"):
         bench_model.run_time("not_a_run")
 

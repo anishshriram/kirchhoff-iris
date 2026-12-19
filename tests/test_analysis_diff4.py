@@ -113,8 +113,17 @@ def test_real_diff4_sweep_needs_a_diff4_pin(
     folder = write(BENCH4, PLAN4, tmp_path)
     meta = json.loads((folder / "metadata.json").read_text())
     monkeypatch.setattr(bench_report, "read_metadata", lambda f: {**meta, "fake": False})
+    # Under the live bench.json the diff4 pin (owner, 2026-12-18) is in force now.
+    assert bench_report.calibration_for(folder)[1] == "C0_2026-12-18T22-34.json"
+    # Without a diff4 pin, the newest pin is se3 and the sweep is refused (DR-29).
+    doc = json.loads(bench_model.BENCH_FILE.read_text())
+    doc["calibration"]["pins"] = [
+        p for p in doc["calibration"]["pins"] if p["file"] != "C0_2026-12-18T22-34.json"
+    ]
+    se3_only = tmp_path / "bench.json"
+    se3_only.write_text(json.dumps(doc))
     with pytest.raises(bench_model.BenchModelError, match="pin a diff4 C0 first"):
-        bench_report.calibration_for(folder)
+        bench_report.calibration_for(folder, se3_only)
 
 
 def c1_run(fake: FakeBench, root: Path) -> Path:
@@ -158,8 +167,14 @@ def test_ads_check_reads_diff4_runs(tmp_path: Path, capsys: pytest.CaptureFixtur
     g = ads_check.gap(takes, "h1", "h2", None, layout)
     expected = (NEURON.nodes(np.full(3, 2048 * quiet.vcc / 4096 - quiet.vcc / 2))["h"]) * 1e3
     assert g.a_minus_ref == pytest.approx(expected, abs=0.1)
-    # The pin is se3: the C0 rows are left out, with a note.
+    # By default the pin in force (diff4 since 2026-12-18, DR-29) converts them.
     assert ads_check.main(["--before", str(a), "--swapped", str(b), "--b", "h2"]) == 0
+    out = capsys.readouterr().out
+    assert "before C0" in out and "raw only" not in out
+    # A C0 file of another layout: the C0 rows are left out, with a note.
+    se3_pin = paths.DATA_DIR / "calibration" / "C0" / "C0_2026-12-17T18-06.json"
+    args = ["--before", str(a), "--swapped", str(b), "--b", "h2", "--calibration", str(se3_pin)]
+    assert ads_check.main(args) == 0
     out = capsys.readouterr().out
     assert "raw only" in out and "before C0" not in out
     se3 = c1_run(dataclasses.replace(BENCH, noise_counts=1.0), tmp_path)

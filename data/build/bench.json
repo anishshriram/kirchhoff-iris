@@ -17,6 +17,11 @@
         "file": "C0_2026-12-17T18-06.json",
         "pinned": "2026-12-17",
         "about": "first C0 with the discard firmware (DR-27) and after the Uno GND reseat; fitted with --accept-chip-shift (owner): the A0 dip's removal moved each chip mean about 0.03%"
+      },
+      {
+        "file": "C0_2026-12-18T22-34.json",
+        "pinned": "2026-12-18",
+        "about": "first diff4 pin (DR-29): four chips, ref on each A3, ADS #2 replaced, ADS #4 at 0x4B; repeats C0 22-12 for DR-17. Pinned by the owner, 2026-12-18"
       }
     ]
   },
@@ -39,6 +44,8 @@
     }
   ],
   "superseded": {
+    "C0_2026-12-18T21-10": "bad C0, kept for the record: the jig feed was not connected (owner, 2026-12-18)",
+    "C0_2026-12-18T21-36": "bad C0, kept for the record: ADS #2 GND was floating (owner, 2026-12-18)",
     "Parts_2026-12-12T13-16": "BENCH.h1.rf measured warm (handled with fingers); its notes wrongly say by the leads with a 3 min wait",
     "Parts_2026-12-12T13-20": "BENCH.h1.rf measured warm (handled with fingers); its notes wrongly say by the leads with a 3 min wait",
     "C1_2026-12-17T19-39": "invalid C1: the out-h jumper was missing (owner, 2026-12-17)",
