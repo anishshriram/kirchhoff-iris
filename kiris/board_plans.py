@@ -6,8 +6,8 @@ Column plan (830 board, 63 columns; chip notch columns):
   (h1 A, h2 B) and 35 (h3 A, h4 B).
 - L2: inverters at 4 (h1bar A, h2bar B) and 10 (h3bar A, h4bar B), outputs at 18
   (y1 A, y2 B) and 29 (y3 A, spare follower B).
-Power from E by two 5 V wires and a GND wire (finish-day plan; the D feed fault of
-2026-12-18).
+Power from E by two 5 V wires and two GND wires (owner, 2026-12-19; the D feed fault
+of 2026-12-18).
 """
 
 from __future__ import annotations
@@ -40,12 +40,19 @@ def _side(half: str) -> str:
 
 
 def _power(lay: Layout, step: str, ref_from: str | None) -> None:
-    """Rails (Q12): two 5 V wires and a GND wire from E, GND rails joined, bulk cap."""
+    """Rails (Q12): two 5 V and two GND wires from E, GND rails joined, bulk cap."""
     for col in (1, 2):
         lay.wire(
             Rail("J+", col), Offboard("E A+ rail (5V)", "5v"), "5v", step, "5V from E (two wires)"
         )
-    lay.wire(Rail("J-", 1), Offboard("E A- rail (GND)", "gnd"), "gnd", step, "GND from E")
+    for col in (1, 2):  # owner, 2026-12-19: two GND wires as well as two 5 V wires
+        lay.wire(
+            Rail("J-", col),
+            Offboard("E A- rail (GND)", "gnd"),
+            "gnd",
+            step,
+            "GND from E (two wires)",
+        )
     lay.wire(
         Rail("J-", 63),
         Rail("A-", 63),
