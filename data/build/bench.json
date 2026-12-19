@@ -41,6 +41,11 @@
       "run": "C1_2026-12-17T19-49",
       "node": "h1",
       "about": "same follower, discard firmware, after the E rewire and GND reseat; read on ADS #2 A0, the channel the sweeps read h on (owner, 2026-12-17). In force from its run time; earlier sweeps keep 14-46 (dated history, like the C0 pins)"
+    },
+    {
+      "run": "C1_2026-12-19T00-24",
+      "node": "h1",
+      "about": "diff4 follower after the D 5 V feed fix (two 5 V wires and a GND wire), first C1 with the DR-30 hold (0.08-0.16 mV p-p); h on ADS #2 A0 against ref on A3. ADS #4 was mis-wired in this run (its A3 lead, not A0, was on the (-) node; the notes say A0), which doesn't touch h. Pinned by the owner, 2026-12-19. In force from its run time"
     }
   ],
   "superseded": {
@@ -83,6 +88,17 @@
     "not used": {
       "BENCH_2026-12-12T14-10": "D ground wire touched during the opening hold (ref sd 26 mV)",
       "BENCH_2026-12-12T14-20": "x2 sweep with x2 unseated"
-    }
+    },
+    "diff4, D 5 V feed faulty (2026-12-18; C0 22-34; ADS #4 A0/A1 on E 5 V and D 5 V from 00-09)": [
+      "BENCH_2026-12-18T23-40",
+      "BENCH_2026-12-18T23-45",
+      "BENCH_2026-12-18T23-50",
+      "BENCH_2026-12-19T00-09"
+    ],
+    "5.2 on diff4 after the D 5 V feed fix (2026-12-19; C0 22-34, Vos C1 00-24; ADS #4 A0 on the (-) node, A1 on D 5 V)": [
+      "BENCH_2026-12-19T00-49",
+      "BENCH_2026-12-19T00-54",
+      "BENCH_2026-12-19T00-59"
+    ]
   }
 }

@@ -365,10 +365,12 @@ def test_each_run_uses_the_pin_in_force_when_it_was_taken() -> None:
     assert pin_name("C0_2026-12-18T22-12") == THIRD  # diff4, before the first diff4 pin
     assert pin_name("C0_2026-12-18T22-34") == FOURTH
     assert pin_name("CHECK_2026-12-18T23-19") == FOURTH
-    # Dated Vos history: the 12-12 sweeps keep C1 12-11 14-46 (first pin); the newest
-    # Vos, C1 12-17 19-49, was taken under 18-06 (owner, 2026-12-17).
+    # Dated Vos history: the 12-12 sweeps keep C1 12-11 14-46 (first pin); the 12-17
+    # sweeps use C1 12-17 19-49, taken under 18-06 (owner, 2026-12-17); the newest Vos,
+    # C1 12-19 00-24, was taken under 22-34 (owner, 2026-12-19).
     assert bench_model.model_calibration(run_id="BENCH_2026-12-12T15-51").name == FIRST
-    assert bench_model.model_calibration().name == THIRD
+    assert bench_model.model_calibration(run_id="BENCH_2026-12-17T20-04").name == THIRD
+    assert bench_model.model_calibration().name == FOURTH
 
 
 def test_a_c0_run_is_judged_against_the_pin_before_it() -> None:
