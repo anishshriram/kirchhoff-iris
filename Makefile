@@ -5,7 +5,7 @@ PYTHON ?= /opt/homebrew/bin/python3.14
 VENV := .venv
 BIN := $(VENV)/bin
 
-.PHONY: setup lint format test train smoke sim firmware upload test-hw results backup venv-check
+.PHONY: setup lint format test train smoke sim firmware upload test-hw results demo-table backup venv-check
 
 setup:
 	@test -x $(BIN)/python || $(PYTHON) -m venv $(VENV)
@@ -41,6 +41,10 @@ sim: venv-check
 	$(BIN)/python -m kiris.experiments.s3
 	$(BIN)/python -m kiris.experiments.s4_report
 	$(BIN)/python -m kiris.experiments.s5
+
+# Demo mode's flower table (Q13, roadmap 9.1): writes firmware/kirchhoff_iris/flowers.h.
+demo-table: venv-check
+	$(BIN)/python -m kiris.demo_table
 
 # Uno firmware: clean build with all warnings; fails only on warnings in firmware/ (DR-10).
 firmware: venv-check
