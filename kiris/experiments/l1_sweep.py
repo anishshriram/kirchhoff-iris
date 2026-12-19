@@ -19,6 +19,7 @@ from kiris import positions as pos
 from kiris.capture import FAKE_RUNS_DIR, csv_text
 from kiris.clock import local_now
 from kiris.experiments import l1_model
+from kiris.experiments.l1_c4 import off_from_v
 from kiris.experiments.l1_plan import (
     DEFAULT_OUT_COLUMN,
     OUT_COLUMNS,
@@ -78,7 +79,8 @@ def make_plan(args: argparse.Namespace) -> Plan:
     if not choice.enough:
         print(
             f"l1_sweep: {args.neuron} reaches only {choice.off_v:.2f} V below and "
-            f"{choice.on_v:.2f} V above its kink within Q3's range",
+            f"{choice.on_v:.2f} V above its kink within Q3's range; its off level starts "
+            f"{off_from_v(args.neuron)} V below the kink (DR-20, DR-35)",
             file=sys.stderr,
         )
     return c4_plan(choice, args.neuron, None if args.out == "none" else args.out)

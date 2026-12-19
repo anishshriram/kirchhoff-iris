@@ -12,8 +12,8 @@ sweep (Q11). Checks, with BENCH's point selections (kiris.experiments.bench_anal
   inverters too);
 - kink: where the corrected on line meets the mean off level, within KINK_LIMIT_MV
   of the model's kink (DR-34: 5 mV, in swept-input volts as for BENCH);
-- off level: h over points at least OFF_FROM_V below the kink (DR-20), within
-  OFF_LIMIT_MV of the (-) node Vos;
+- off level: h over points at least OFF_FROM_V below the kink (DR-20; h3 from 0.15 V,
+  DR-35, `off_from_v`), within OFF_LIMIT_MV of the (-) node Vos;
 - op-amp output when off: within OUT_OFF_V, if its lead was on a y channel.
 
 The other three neurons are reported, not judged (DR-34): their Vos isn't read, so
@@ -42,6 +42,14 @@ from kiris.experiments.l1_plan import Plan
 from kiris.network import HIDDEN_NAMES, INPUT_NAMES
 
 MIN_FIT_POINTS = 3
+# DR-35: within Q3's +-1 V inputs h3 reaches only 0.23 V below its kink, so its off
+# level starts 0.15 V below it; every other neuron keeps DR-20's 0.2 V.
+OFF_FROM_V_FOR = {"h3": 0.15}
+
+
+def off_from_v(neuron: str) -> float:
+    """How far below the kink `neuron`'s off level starts (V): DR-20, or DR-35 for h3."""
+    return OFF_FROM_V_FOR.get(neuron, OFF_FROM_V)
 
 
 @dataclass(frozen=True)
@@ -93,6 +101,7 @@ class C4Result:
     slope_points: int
     off_level_mv: float | None  # h - ref over the far-off points
     off_points: int
+    off_from_v: float  # where the off points start below the kink (DR-20, DR-35)
     kink_mv: float | None
     model_kink_mv: float
     out_off_v: float | None
@@ -158,7 +167,7 @@ def _others(found: list[Take], model: L1Model, swept: str) -> list[OtherNeuron]:
             continue
         h = np.array([t.h[j] for t in found])
         v0 = model.v_lin(name, x, ref, 0.0)
-        far_off = v0 <= -OFF_FROM_V
+        far_off = v0 <= -off_from_v(name)
         vos = float(h[far_off].mean()) if far_off.any() else None
         v = model.v_lin(name, x, ref, vos or 0.0)
         far_on = v - (vos or 0.0) >= SLOPE_FIT_FROM_V
@@ -212,12 +221,13 @@ def analyse(
     on = [p for p in usable if p.region == "on"]
     off = [p for p in usable if p.region == "off"]
     far_on = [p for p in on if p.model_v_lin - vos >= SLOPE_FIT_FROM_V]
-    far_off = [p for p in off if vos - p.model_v_lin >= OFF_FROM_V]
+    cut = off_from_v(neuron)
+    far_off = [p for p in off if vos - p.model_v_lin >= cut]
     fit = _line(far_on)
     if fit is None:
         warnings.append(f"{len(far_on)} points {SLOPE_FIT_FROM_V} V above the kink: no slope")
     if len(far_off) < MIN_FIT_POINTS:
-        warnings.append(f"{len(far_off)} points {OFF_FROM_V} V below the kink (DR-20)")
+        warnings.append(f"{len(far_off)} points {cut} V below the kink (DR-20, DR-35)")
     model_slope = model.slope(neuron, swept)
     x_mean = float(x[:, k].mean())
     v_mean = float(model.v_lin(neuron, x.mean(axis=0), np.array([ref.mean()]), vos)[0])
@@ -248,6 +258,7 @@ def analyse(
         slope_points=len(far_on),
         off_level_mv=float(np.mean([p.h for p in far_off])) * 1e3 if far_off else None,
         off_points=len(far_off),
+        off_from_v=cut,
         kink_mv=None if kink is None else kink * 1e3,
         model_kink_mv=model_kink * 1e3,
         out_off_v=float(np.mean(outs)) if outs else None,

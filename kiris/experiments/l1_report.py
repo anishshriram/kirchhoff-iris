@@ -144,7 +144,7 @@ def report_c4(result: C4Result) -> str:
         f"{_fmt(result.kink_diff_mv, '+.2f')} mV (limit {KINK_LIMIT_MV}) {_ok(c['kink'])}",
         f"  off level {_fmt(result.off_level_mv, '+.3f')} mV, minus Vos "
         f"{_fmt(result.off_diff_mv, '+.3f')} mV (limit {OFF_LIMIT_MV}, {result.off_points} "
-        f"points) {_ok(c['off_level'])}",
+        f"points from {result.off_from_v} V below) {_ok(c['off_level'])}",
         f"  output when off {_fmt(result.out_off_v, '+.3f')} V (limits {OUT_OFF_V}) "
         f"{_ok(c['out_off'])}",
         f"  residual rms {result.rms_mv:.3f} mV; up-down {_fmt(result.up_down_max_mv, '.3f')} mV; "
