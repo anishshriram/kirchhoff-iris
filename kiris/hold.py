@@ -1,10 +1,11 @@
 """The hold before a precision MEAS run: is node - ref steady enough (DR-30)?
 
-Every DAC sits at rest for `HOLD_ROUNDS` rounds. For each wired node (h, the op-amp
-output and x1-x3; unused channels float and are skipped), the node - ref values are
-smoothed with a `WINDOW_ROUNDS` moving mean, and the peak to peak of those means must
-stay under `LIMIT_MV`. In C1 a failed hold blocks the Vos takes, because Vos is the
-number every BENCH prediction carries times the noise gain; elsewhere it only warns.
+Every DAC sits at rest for `HOLD_ROUNDS` rounds. For each wired node (BENCH: h, the
+op-amp output and x1-x3; L1: h1-h4, plus y1-y3 with L2; unused channels float and are
+skipped), the node - ref values are smoothed with a `WINDOW_ROUNDS` moving mean, and
+the peak to peak of those means must stay under `LIMIT_MV`. In C1 a failed hold blocks
+the Vos takes, because Vos is the number every BENCH prediction carries times the noise
+gain; elsewhere it only warns.
 
 The judgement uses raw codes (no C0): it is the spread of a difference, so C0's
 offsets cancel, and its gains (within 0.3%) change a 0.5 mV spread by under 2 uV.
@@ -31,6 +32,17 @@ WIRED_NODES: dict[channels.LayoutName, tuple[str, ...]] = {
     "se3": ("x1", "x2", "x3", "h1", "h4"),
     "diff4": ("x1", "x2", "x3", "h1", "h2"),
 }
+# The network boards' own nodes (DR-29 map): h1-h4 on ADS #2 A0-A2 and ADS #4 A1 for L1,
+# y1-y3 on ADS #3 A0-A2 for L2. Their C1 runs before the inverters, so x1-x3 float.
+L1_NODES = ("h1", "h2", "h3", "h4")
+L2_NODES = ("y1", "y2", "y3")
+
+
+def wired_nodes(layout: channels.Layout, boards: Sequence[str]) -> tuple[str, ...]:
+    """The nodes the hold judges: the network boards' nodes, else the BENCH map's."""
+    if "L1" in boards:
+        return L1_NODES + (L2_NODES if "L2" in boards else ())
+    return WIRED_NODES[layout.name]
 
 
 @dataclass(frozen=True)
@@ -96,7 +108,7 @@ def judge(
     """DR-30 verdict for hold rounds `codes` (rounds, width) in `layout`'s node order."""
     rows = np.asarray(codes, dtype=np.float64)
     rel: Mapping[str, FloatArray] = node_minus_ref(rows, layout)
-    names = WIRED_NODES[layout.name] if nodes is None else tuple(nodes)
+    names = WIRED_NODES[layout.name] if nodes is None else tuple(nodes)  # BENCH by default
     pp = {n: moving_pp(rel[n], window) * 1e3 for n in names}
     return HoldResult(len(rows), pp, blocking, window, limit_mv)
 
