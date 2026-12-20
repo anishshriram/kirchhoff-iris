@@ -11,7 +11,8 @@ from kiris import results, runs
 from kiris.capture import csv_text
 from kiris.clock import local_now
 from kiris.convert import identity
-from kiris.experiments import l1_analysis, l1_model, l1_report, l1_sweep
+from kiris.experiments import l1_analysis, l1_c4, l1_model, l1_report, l1_sweep
+from kiris.experiments.bench_analysis import OFF_FROM_V
 from kiris.experiments.l1_model import Inverter, L1ModelError
 from kiris.experiments.l1_plan import (
     HIGH_CODE,
@@ -170,6 +171,18 @@ def test_c4_passes_with_vos_from_the_minus_node(tmp_path: Path) -> None:
     assert all(result.checks.values()), l1_report.report_c4(result)
     assert result.off_diff_mv is not None and abs(result.off_diff_mv) < 0.3
     assert [o.name for o in result.others] == ["h1", "h3", "h4"]
+
+
+def test_h3_off_level_starts_0_15_v_below_its_kink(tmp_path: Path) -> None:
+    """DR-35: h3's best sweep reaches 0.23 V below the kink, so 0.2 V left 2 points."""
+    assert l1_c4.off_from_v("h3") == 0.15 and l1_c4.off_from_v("h1") == OFF_FROM_V
+    plan = c4_plan(choose("h3", POSITIONS), "h3")
+    folder = take(tmp_path, plan, fake(plan, {**VOS, "L1.h3": VOS_H2}))
+    result = l1_report.analyse_c4(folder)
+    assert result.off_from_v == 0.15 and result.off_points >= 6
+    assert not any("below the kink" in w for w in result.warnings)
+    assert result.checks["off_level"], l1_report.report_c4(result)
+    assert "from 0.15 V below" in l1_report.report_c4(result)
 
 
 def test_c4_without_c2_uses_parts_and_says_so(tmp_path: Path) -> None:
